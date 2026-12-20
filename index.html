@@ -20,6 +20,14 @@
   body{margin:0;font-size:14px}
   img{max-width:100%}
   [hidden]{display:none!important}
+.wtrow{display:flex;align-items:center;gap:8px;margin-top:6px}
+.wtrow label{flex:1;font-weight:600}
+.wtrow input{min-height:40px;padding:0 8px;border-radius:10px;border:1px solid var(--line, #ccc);background:transparent;color:inherit;font:inherit}
+.wtrow .btn{min-height:40px;padding:0 12px}
+.lnk{background:none;border:0;padding:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer}
+.wtgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:8px}
+.wtgrid label{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.wtgrid input{min-height:38px;padding:0 6px;border-radius:8px;border:1px solid var(--line, #ccc);background:transparent;color:inherit;font:inherit}
 </style>
 </head>
 <body>
@@ -2178,6 +2186,8 @@ function viewToday() {
       "</span></div>";
   }
 
+  if (!isRest) h += workoutTimeHTML(week, dk);
+
   if (isMoved(week, dk)) {
     h += '<div class="alert acc">Moved here from ' + esc(DAYFULL[srcDay(week, dk)]) + ".</div>";
   }
@@ -2779,6 +2789,8 @@ function openSheet() {
     (isAthlete() ? '<button class="btn ghost" data-act="startover" style="margin-top:10px">Restart the athlete plan</button>' +
       '<div class="sub">Clears the athlete plan log only and starts it again next Monday.</div>' : "") + "</section>" +
     '<section class="blk"><span class="eyebrow">Alfred sync</span>' + alfredSyncCard() + "</section>" +
+    '<section class="blk"><span class="eyebrow">Usual workout times</span><div class="sub">Each workout goes into your \u201cRise workouts\u201d Google Calendar at these times, two weeks ahead. Change a single day on its Today screen. Leave a day blank to keep it off the calendar.</div>' +
+    '<div class="wtgrid">' + DAYS.map(function (d) { return '<label><span>' + DAYFULL[d].slice(0, 3) + '</span><input type="time" data-act="wdef" data-d="' + d + '" value="' + esc(wtDefaults()[d] || "") + '"></label>'; }).join("") + "</div></section>" +
     '<section class="blk"><span class="eyebrow">Backup</span><div style="display:flex;gap:8px">' +
     '<button class="btn" data-act="export">Export</button>' +
     '<label class="btn" style="cursor:pointer">Import<input type="file" accept="application/json,.json" data-act="import" style="position:absolute;width:1px;height:1px;opacity:0"></label>' +
@@ -2970,6 +2982,8 @@ document.addEventListener("click", function (ev) {
       break;
     }
     case "export": exportData(); break;
+    case "wtusual": { var ds = b.dataset.date, dd = b.dataset.d, cur = wtFor(ds, dd); if (cur && cur !== "off") wtDefaults()[dd] = cur; delete wtOver()[ds]; saveLocal(); render(); break; }
+    case "wtskip": { wtOver()[b.dataset.date] = wtOver()[b.dataset.date] === "off" ? "" : "off"; if (!wtOver()[b.dataset.date]) delete wtOver()[b.dataset.date]; saveLocal(); render(); break; }
     case "as-connect": {
       var msg = window.AlfredSync ? window.AlfredSync.connect((el("as-client") || {}).value || window.AlfredSync.status().clientId) : "Alfred sync didn’t load.";
       if (msg) alert(msg); else openSheet();
@@ -2985,6 +2999,8 @@ document.addEventListener("change", function (ev) {
   var t = ev.target, act = t.dataset && t.dataset.act;
   if (!act) return;
   if (act === "import") { if (t.files && t.files[0]) importData(t.files[0]); return; }
+  if (act === "wtime") { wtOver()[t.dataset.date] = t.value || "off"; saveLocal(); render(); return; }
+  if (act === "wdef") { wtDefaults()[t.dataset.d] = t.value || ""; saveLocal(); return; }
   var val = t.value === "" ? null : (t.type === "number" ? +t.value : t.value);
 
   if (act === "ld") {
@@ -3071,6 +3087,47 @@ function alfredSyncCard() {
   return intro + '<div class="sub" id="as-status">' + esc(alfredSyncLine(x)) + "</div>" +
     '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" data-act="as-now">Send now</button><button class="btn ghost" data-act="as-off">Turn off</button></div>';
 }
+var WT_DEFAULT = { mon: "19:00", tue: "07:00", wed: "19:00", thu: "19:00", fri: "21:00", sat: "", sun: "10:00" };
+function wtDefaults() { if (!S.settings.wtimes) S.settings.wtimes = JSON.parse(JSON.stringify(WT_DEFAULT)); return S.settings.wtimes; }
+function wtOver() { if (!S.settings.wtOver) S.settings.wtOver = {}; return S.settings.wtOver; }
+function wtFor(ds, dk) { var o = wtOver()[ds]; return o ? o : (wtDefaults()[dk] || ""); }
+function fmtHM(t) { var p = t.split(":").map(Number), d = new Date(2000, 0, 1, p[0], p[1]); return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+function posOfDate(dt) {
+  var sd = startDate(); if (!sd) return null;
+  var x = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()), diff = Math.round((x - sd) / 86400000);
+  if (diff < 0) return null;
+  var w = Math.floor(diff / 7) + 1;
+  return w > NWEEKS() ? null : { w: w, d: DAYS[diff % 7] };
+}
+function workoutTitle(week, dk) {
+  var ss = slotSessions(week, dk).filter(function (x) { return x.id !== "primer"; });
+  return ss.map(function (x) { return x.title; }).join(" + ") || "Workout";
+}
+function riseWorkouts() {
+  var now = new Date(), list = [], from = isoDate(now), to = "";
+  for (var i = 0; i < 14; i++) {
+    var dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i), ds = isoDate(dt); to = ds;
+    var p = posOfDate(dt); if (!p) continue;
+    if (dayProgress(p.w, p.d).total === 0) continue;
+    var t = wtFor(ds, p.d); if (!t || t === "off") continue;
+    var ss = slotSessions(p.w, p.d);
+    list.push({ date: ds, start: t, minutes: Math.max(15, dayMinutes(p.w, p.d)), title: "Rise \u00b7 " + workoutTitle(p.w, p.d),
+      text: blockName() + ", week " + p.w + " of " + NWEEKS() + ".\n" + ss.map(function (x) { return "\u2022 " + x.title + " (" + fmtMins(sessionMinutes(x)) + ")"; }).join("\n") + "\n\nChange the time in Rise and this moves with it." });
+  }
+  return { from: from, to: to, list: list };
+}
+function workoutTimeHTML(week, dk) {
+  var dt = dateOf(week, dk); if (!dt) return "";
+  var ds = isoDate(dt), t = wtFor(ds, dk), off = t === "off" || !t, usual = wtDefaults()[dk] || "";
+  var on = window.AlfredSync && window.AlfredSync.status().state !== "off" && window.AlfredSync.status().state !== "signin";
+  return '<section class="blk wtime"><span class="eyebrow">In your calendar</span>' +
+    '<div class="wtrow"><label for="wt-' + ds + '">' + esc(DAYFULL[dk]) + ", " + dt.getDate() + " " + dt.toLocaleDateString([], { month: "short" }) + '</label>' +
+    '<input id="wt-' + ds + '" type="time" data-act="wtime" data-date="' + ds + '" value="' + (off ? "" : esc(t)) + '">' +
+    '<button class="btn ghost" data-act="wtskip" data-date="' + ds + '">' + (wtOver()[ds] === "off" ? "Add back" : "Skip") + "</button></div>" +
+    '<div class="sub">' + (off ? "Not on your calendar." : esc(fmtHM(t)) + ", " + fmtMins(Math.max(15, dayMinutes(week, dk))) + ".") +
+    (wtOver()[ds] && wtOver()[ds] !== "off" && wtOver()[ds] !== usual ? ' <button class="lnk" data-act="wtusual" data-date="' + ds + '" data-d="' + dk + '">Make it my usual ' + esc(DAYFULL[dk]) + "</button>" : "") +
+    (on ? "" : " Connect Alfred sync in Settings to add it to Google Calendar.") + "</div></section>";
+}
 function riseSyncDays() {
   var tp = todayPos(), now = new Date();
   var key = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
@@ -3089,7 +3146,7 @@ function riseSyncDays() {
 
 loadLocal();
 if (window.AlfredSync) {
-  window.AlfredSync.init({ prefix: "tr", name: "Rise", days: riseSyncDays, clientId: "518910075430-i2oi5eul2622mplgqaikimlaps1mmvpt.apps.googleusercontent.com" });
+  window.AlfredSync.init({ prefix: "tr", name: "Rise", days: riseSyncDays, workouts: riseWorkouts, workoutCalendar: "Rise workouts", workoutPrefix: "rk", clientId: "518910075430-i2oi5eul2622mplgqaikimlaps1mmvpt.apps.googleusercontent.com" });
   window.AlfredSync.onStatus(function (x) { var e = el("as-status"); if (e) e.textContent = alfredSyncLine(x); });
 }
 /* Back injury after week 1: the app now opens on the rebuild block. */
