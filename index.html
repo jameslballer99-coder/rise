@@ -320,6 +320,33 @@ details.acc .body p:last-child{margin-bottom:0}
 
 .chip.rehab{border-color:transparent;background:var(--accent-wash);color:var(--accent)}
 
+/* ---------- compact warm-up ---------- */
+.primer{display:flex;align-items:center;gap:12px;padding:11px 12px}
+.primer .pl{flex:1;min-width:0;font-size:13.5px;color:var(--ink-2);line-height:1.5}
+.primer .pl b{display:block;font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:18px;color:var(--ink);letter-spacing:.02em;margin-bottom:2px}
+.primer .pl span{white-space:nowrap}
+.primer .tick{width:44px;height:44px;font-size:20px}
+
+/* ---------- small quote, under the workout ---------- */
+section.blk.quote.small{margin:18px 0 6px}
+.quote.small p{font-size:15.5px;color:var(--ink-2)}
+.quote.small i{display:none}
+
+/* ---------- test log + lift chart ---------- */
+.tlog{display:grid;grid-template-columns:minmax(0,1fr) 72px 72px;align-items:center}
+.tlog > *{padding:8px 12px;border-top:1px solid var(--line-soft);font-size:13.5px}
+.tlog > .th{border-top:none;font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.tlog input{width:100%;padding:7px 6px;border:1px solid var(--line);border-radius:7px;background:var(--raise);text-align:right;font-family:"IBM Plex Mono",monospace;font-size:16px}
+.tlog .chg{grid-column:1/-1;padding-top:0;border-top:none;font-size:12px;color:var(--ok)}
+.lift{padding:10px 12px}
+.lift + .lift{border-top:1px solid var(--line-soft)}
+.lift-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:13.5px}
+.lift-top b{font-family:"IBM Plex Mono",monospace;font-weight:600}
+.lift-top em{font-style:normal;color:var(--ok);font-size:12px;margin-left:6px}
+.lbars{display:flex;align-items:flex-end;gap:3px;height:38px;margin-top:7px}
+.lbars i{flex:1;background:var(--line-soft);border-radius:2px 2px 0 0;min-height:2px}
+.lbars i.on{background:var(--accent)}
+
 /* ---------- floating rest timer ---------- */
 .fab{position:fixed;right:14px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:45;
   display:flex;flex-direction:column;align-items:flex-end;gap:8px}
@@ -1174,7 +1201,7 @@ function rehabSession(id, title, meta, list) {
       return {
         kind: "ex", key: id + ":" + i, text: e[0], sets: e[1], reps: e[2],
         hasSets: true, hiPer: 0, detail: e[1] + " x " + e[2] + (e[3] ? "  ·  " + e[3] : ""),
-        loggable: !!e[4], sugg: null
+        loggable: !!e[4], sugg: e[4] ? suggestLoad(e[0], 1) : null
       };
     })
   };
@@ -1454,14 +1481,61 @@ function viewAthProg() {
       return '<div class="stagerow' + (on ? " on" : past ? " past" : "") + '"><span class="sn">' + (i + 1) + '</span><span class="sb"><span class="st">' +
         esc(r[0]) + '</span><span class="sm">' + esc(r[2]) + '</span><span class="sw">' + esc(r[1]) + "</span></span></div>";
     }).join("") + "</div></section>";
-  h += '<section class="blk"><span class="eyebrow">Tests</span><div class="panel"><div class="hi"><div class="note">' +
-    "Week 8 and week 12 Saturdays. Write each result in that day's note so you can compare them.</div></div>" +
-    '<div class="exlist">' +
-    [["Broad jump", "best of 3, in cm"], ["Standing vertical", "week 12, best of 3"], ["Pull-ups", "max reps"],
-     ["Knee-to-wall ankle test", "cm each side"], ["Trap-bar deadlift", "week 12, a 3–5 rep max"]].map(function (r) {
-      return '<div class="r"><span class="n">' + esc(r[0]) + "<em>" + esc(r[1]) + "</em></span></div>";
-    }).join("") + "</div></div></section>";
+  h += athTestsHTML() + athLiftsHTML();
   return h;
+}
+
+/* Test results live on week 8 and week 12, beside that week's sessions. */
+var ATH_TESTS = [["broad", "Broad jump", "cm"], ["vert", "Standing vertical", "cm"], ["pull", "Pull-ups", "reps"],
+  ["ankL", "Ankle test, left", "cm"], ["ankR", "Ankle test, right", "cm"], ["tb", "Trap-bar deadlift", "kg"]];
+function athTestsHTML() {
+  var a = (wk(8).log) || {}, b = (wk(12).log) || {};
+  var h = '<section class="blk"><span class="eyebrow">Tests · week 8 and week 12</span><div class="panel"><div class="tlog">' +
+    '<span class="th">Test</span><span class="th" style="text-align:right">Wk 8</span><span class="th" style="text-align:right">Wk 12</span>';
+  ATH_TESTS.forEach(function (t) {
+    var va = a[t[0]], vb = b[t[0]];
+    h += "<span>" + esc(t[1]) + ' <span class="note">' + t[2] + "</span></span>" +
+      '<span><input type="number" inputmode="decimal" data-act="alog" data-w="8" data-f="' + t[0] + '" value="' + (va != null ? va : "") + '" aria-label="' + esc(t[1]) + ' week 8"></span>' +
+      '<span><input type="number" inputmode="decimal" data-act="alog" data-w="12" data-f="' + t[0] + '" value="' + (vb != null ? vb : "") + '" aria-label="' + esc(t[1]) + ' week 12"></span>';
+    if (va != null && vb != null && va !== vb) {
+      var d = Math.round((vb - va) * 10) / 10;
+      h += '<span class="chg">' + (d > 0 ? "+" : "") + d + " " + t[2] + " since week 8</span>";
+    }
+  });
+  return h + '</div><div class="sub" style="padding:0 12px 10px">The Saturday test sessions in weeks 8 and 12 say how to run each one. Write the week 12 trap-bar figure as the weight of your 3–5 rep max.</div></div></section>';
+}
+/* The heaviest weight logged each week for the lifts that show progress best. */
+var ATH_LIFTS = [["Trap-bar deadlift", /trap-bar deadlift/i], ["Goblet squat / leg press", /goblet squat|leg press/i],
+  ["Bench press", /bench press/i], ["Hip thrust", /hip thrust/i], ["Back extension", /back extension/i]];
+function athLiftsHTML() {
+  var rows = ATH_LIFTS.map(function (L) {
+    var vals = [];
+    for (var n = 1; n <= ATH.length; n++) {
+      var best = null, W = S.athlete[n], ss = sessionsFor(n);
+      DAYS.forEach(function (dk) {
+        (ss[dk] || []).forEach(function (s) {
+          s.items.forEach(function (it) {
+            if (!it.loggable || !L[1].test(it.text)) return;
+            var r = W && W.d && W.d[dk] && W.d[dk].ld && W.d[dk].ld[it.key];
+            if (r && r.w != null && (best === null || +r.w > best)) best = +r.w;
+          });
+        });
+      });
+      vals.push(best);
+    }
+    var got = vals.filter(function (v) { return v != null; });
+    if (!got.length) return "";
+    var max = Math.max.apply(null, got), first = got[0], last = got[got.length - 1];
+    var bars = vals.map(function (v) {
+      return '<i' + (v != null ? ' class="on" style="height:' + Math.max(8, Math.round(v / max * 100)) + '%"' : "") + ' title="' + (v != null ? v + " kg" : "") + '"></i>';
+    }).join("");
+    return '<div class="lift"><div class="lift-top"><span>' + esc(L[0]) + "</span><span><b>" + fmtKg(last) + " kg</b>" +
+      (last > first ? "<em>+" + fmtKg(last - first) + " since you started</em>" : "") + "</span></div>" +
+      '<div class="lbars">' + bars + "</div></div>";
+  }).join("");
+  return '<section class="blk"><span class="eyebrow">Lifts · heaviest each week</span><div class="panel">' +
+    (rows || '<div class="hi"><div class="note">Log a weight on any lift and its week-by-week bars show up here.</div></div>') +
+    "</div></section>";
 }
 
 function viewAthGuide() {
@@ -1633,6 +1707,7 @@ function liftChartSVG(series) {
    they cannot drift apart. */
 var LONGREST_PAT = /approach|rim.?touch|dunk|depth|max touch|attempts/i;
 function restSeconds(it) {
+  if (isAthlete()) return athleteRest(it);
   if (!it.hasSets && !it.hiPer) return 0;   // warm-ups and shooting, not sets
   if (it.hiPer && LONGREST_PAT.test(it.text)) return 180;
   if (/back squat|trap-bar deadlift/i.test(it.text)) return (it.reps && +it.reps <= 3) ? 180 : 120;
@@ -1640,18 +1715,34 @@ function restSeconds(it) {
   return 60;                                      // accessories, upper body, calves, core
 }
 function needsLongRest(it) { return restSeconds(it) === 180; }
+/* Athlete plan: mobility, holds and cardio are not rested between sets; big lifts and
+   anything explosive get two minutes so every rep stays fast and clean. */
+var ATH_NOREST = /^(primer|rehab|z2|court)[:]/;
+var ATH_FAST = /jump|hop|bound|throw|toss|pass|sprint|swing|snap-down/i;
+var ATH_BIG = /deadlift|goblet squat|leg press|bench press|hip thrust|pull-ups|shoulder press|split squat/i;
+function athleteRest(it) {
+  if (ATH_NOREST.test(it.key || "") || !it.hasSets) return 0;
+  if (/hold|plank|dead bug|bird dog|stretch/i.test(it.text)) return 0;
+  if (ATH_FAST.test(it.text) || ATH_BIG.test(it.text)) return 120;
+  return 60;
+}
 function setCost(it) {
   var x = it.text;
   if (LI_PAT.test(x)) return 1.3;
   var rest = restSeconds(it) / 60;
   if (/back squat|trap-bar deadlift/i.test(x)) return rest + 0.6;
   if (/plank|dead bug|twist|stretch|rotation|90\/90/i.test(x)) return rest + 0.5;
+  if (isAthlete() && rest === 0) return /side/.test(it.reps || "") ? 1.8 : 1.2;   // flowing work: the set plus the change-over
+  var sec = String(it.reps || "").match(/^([0-9]+)\s*s\b/);
+  if (sec) return rest + (/side/.test(it.reps) ? 2 : 1) * (+sec[1] + 15) / 60;
   return rest + 0.5;
 }
 function sessionMinutes(s) {
   var t = 0;
   s.items.forEach(function (it) {
     if (it.kind !== "ex") return;          // notes are instructions, not work
+    var mm = String(it.reps || "").match(/^([0-9]+)\s*min/);
+    if (mm) { t += it.sets * +mm[1]; return; }
     if (it.hasSets) {
       t += it.sets * setCost(it);
       if (/back squat|trap-bar deadlift/i.test(it.text)) t += 6;   // ramp-up sets
@@ -1857,17 +1948,28 @@ function itemHTML(week, dk, it) {
       var ph = it.kg ? fmtKg(it.kg) : (last != null ? fmtKg(last) : (it.sugg && it.sugg.kg ? fmtKg(it.sugg.kg) : ""));
       var hint = it.kg ? "prescribed"
         : ld.w != null ? "logged"
-          : last != null ? "last time"
+          : last != null ? (isAthlete() ? "last time · add 2.5 kg if every set hit the top reps" : "last time")
             : it.sugg && it.sugg.body ? "bodyweight"
               : it.sugg && it.sugg.kg ? "suggested start" + (it.sugg.note ? " · " + it.sugg.note : "")
                 : "";
+      /* The athlete plan starts each set from what you last lifted, so the box is filled, not just hinted. */
+      var pre = ld.w != null ? ld.w : (isAthlete() && last != null ? last : "");
       h += '<div class="loadin"><input type="number" inputmode="decimal" step="2.5" data-act="ld" data-k="' +
-        it.key + '" data-f="w" data-n="' + esc(nameKey(it.text)) + '" value="' + (ld.w != null ? ld.w : "") +
+        it.key + '" data-f="w" data-n="' + esc(nameKey(it.text)) + '" value="' + pre +
         '" placeholder="' + ph + '" aria-label="Weight used, kg"><span>kg</span>' +
         (hint ? '<em>' + esc(hint) + "</em>" : "") + "</div>";
     }
   }
   return h + "</div>";
+}
+
+/* The warm-up as one line and one tick: it is a routine, not a workout. */
+function primerHTML(D, s) {
+  var all = s.items.filter(function (it) { return it.kind === "ex"; });
+  var done = all.every(function (it) { var a = D.s[it.key] || []; for (var i = 0; i < it.sets; i++) if (!a[i]) return false; return true; });
+  var list = all.map(function (it) { return '<span>' + esc(it.text) + " " + esc(it.reps || "") + "</span>"; }).join(" · ");
+  return '<div class="sess panel"><div class="primer"><div class="pl"><b>' + esc(s.title) + " · " + esc((String(s.meta || "").match(/\d+\s*min/) || [fmtMins(sessionMinutes(s))])[0]) + "</b>" + list + "</div>" +
+    '<button class="tick" data-act="primer" aria-pressed="' + (done ? "true" : "false") + '" aria-label="Warm-up done">&#10003;</button></div></div>';
 }
 
 function hiCardHTML(week, dk) {
@@ -1902,6 +2004,7 @@ function hiCardHTML(week, dk) {
 }
 
 var EXTRAS = [["Upper body", "upper"], ["Shooting", "shoot"], ["Court / game", "court"], ["Other", "other"]];
+var EXTRAS_ATH = [["Shooting", "shoot"], ["Court / game", "court"], ["Walk / cardio", "walk"], ["Other", "other"]];
 
 function extrasHTML(week, dk) {
   var list = day(week, dk).extras || [];
@@ -1912,7 +2015,7 @@ function extrasHTML(week, dk) {
       '<button class="xdel" data-act="xdel" data-i="' + i + '" aria-label="Remove ' + esc(e.t) + '">&times;</button></div>';
   });
   h += '<div class="xadd">';
-  EXTRAS.forEach(function (p) {
+  (isAthlete() ? EXTRAS_ATH : EXTRAS).forEach(function (p) {
     h += '<button data-act="xadd" data-k="' + p[1] + '" data-t="' + esc(p[0]) + '">+ ' + esc(p[0]) + "</button>";
   });
   return h + "</div></div></section>";
@@ -1948,7 +2051,7 @@ function restGuideHTML(week, dk) {
     });
   });
   var rows = "";
-  [[180, "3:00", "Non-negotiable."], [120, "2:00", ""], [60, "1:00", ""]].forEach(function (b) {
+  [[180, "3:00", isAthlete() ? "" : "Non-negotiable."], [120, "2:00", ""], [60, "1:00", ""]].forEach(function (b) {
     if (!buckets[b[0]].length) return;
     rows += '<div class="rg' + (b[0] === 180 ? " hot" : "") + '"><b>' + b[1] + "</b><span>" +
       (b[2] ? '<em>' + b[2] + "</em> " : "") + esc(buckets[b[0]].join(", ")) + "</span></div>";
@@ -1956,7 +2059,9 @@ function restGuideHTML(week, dk) {
   if (!rows) return "";
   return '<section class="blk"><span class="eyebrow">Rest between sets</span><div class="panel">' +
     '<div class="restguide">' + rows + "</div>" +
-    '<div class="rgfoot">Three minutes is the dose, not a suggestion — short rest on max efforts trains your fatigue instead of your peak.</div>' +
+    '<div class="rgfoot">' + (isAthlete()
+      ? "Rest long enough that every rep stays clean. Mobility, holds and the warm-up flow straight through."
+      : "Three minutes is the dose, not a suggestion — short rest on max efforts trains your fatigue instead of your peak.") + "</div>" +
     "</div></section>";
 }
 
@@ -1980,7 +2085,6 @@ function viewToday() {
   }
 
   var qt = quoteFor(week, dk);
-  h += '<section class="blk quote"><i></i><p>' + esc(qt[0]) + "</p><cite>" + esc(qt[1]) + "</cite></section>";
   if (!inRehab() && week === 1 && ["tue", "wed", "thu", "fri"].indexOf(dk) >= 0) {
     h += '<div class="alert acc">Week 1 is shifted. Monday\'s lifting is already done, so the jump day moves to Wednesday — 48 hours later — and the explosive session takes Friday. From week 2, Monday is the jump day.</div>';
   }
@@ -2005,12 +2109,16 @@ function viewToday() {
   }
 
   ss.forEach(function (s) {
+    if (s.id === "primer") { h += primerHTML(D, s); return; }
+    /* One time per session: the estimate. A written "~40 min" in the label would only argue with it. */
+    var meta = String(s.meta || "").replace(/~?\s*\d+\s*min\b\s*(·\s*)?/i, "").replace(/^\s*·\s*|\s*·\s*$/g, "").trim();
     h += '<div class="sess panel"><div class="sess-head"><span class="nm">' + esc(s.title) + "</span>" +
-      (s.meta ? '<span class="meta">' + esc(s.meta) + "</span>" : "") +
+      (meta ? '<span class="meta">' + esc(meta) + "</span>" : "") +
       '<span class="dur">' + fmtMins(sessionMinutes(s)) + "</span></div>";
     s.items.forEach(function (it) { h += itemHTML(week, dk, it); });
     h += "</div>";
   });
+  if (!isRest) h += '<section class="blk quote small"><p>' + esc(qt[0]) + "</p><cite>" + esc(qt[1]) + "</cite></section>";
 
   if (plannedHI(week, dk) > 0) h += hiCardHTML(week, dk);
   h += restGuideHTML(week, dk);
@@ -2018,7 +2126,11 @@ function viewToday() {
   h += moveHTML(week, dk);
 
   h += '<section class="blk"><span class="eyebrow">Notes</span>' +
-    '<textarea class="txtin" data-act="note" placeholder="How the jumps felt, bar speed, anything that hurt.">' + esc(D.note || "") + "</textarea></section>";
+    '<textarea class="txtin" data-act="note" placeholder="' + (isAthlete()
+      ? "How it felt, weights that moved well, any knee or back pain."
+      : inRehab() ? "How your back felt, during and the next morning."
+      : "How the jumps felt, bar speed, anything that hurt.") + '">' + esc(D.note || "") + "</textarea></section>";
+  if (isRest) h += '<section class="blk quote small"><p>' + esc(qt[0]) + "</p><cite>" + esc(qt[1]) + "</cite></section>";
 
   /* A rest day has nothing to tick, so it does not ask to be finished. */
   if (!isRest) {
@@ -2680,6 +2792,20 @@ document.addEventListener("click", function (ev) {
       render();
       break;
     }
+    case "primer": {
+      var Dp0 = day(S.ui.w, S.ui.d);
+      var pss = slotSessions(S.ui.w, S.ui.d).filter(function (x) { return x.id === "primer"; })[0];
+      if (pss) {
+        var allOn = pss.items.every(function (it) { var a = Dp0.s[it.key] || []; for (var i = 0; i < it.sets; i++) if (!a[i]) return false; return true; });
+        pss.items.forEach(function (it) {
+          if (it.kind !== "ex") return;
+          var a = Dp0.s[it.key] = Dp0.s[it.key] || [];
+          for (var i = 0; i < it.sets; i++) a[i] = !allOn;
+        });
+        touchWeek(S.ui.w); render();
+      }
+      break;
+    }
     case "fab": T.open = !T.open; paintTimer(); break;
     case "timer": startTimer(+b.dataset.s); break;
     case "xadd": {
@@ -2792,6 +2918,10 @@ document.addEventListener("change", function (ev) {
     if (totEl) {
       totEl.textContent = Dp.reps[rk].reduce(function (a, b) { return a + (+b || 0); }, 0);
     }
+  } else if (act === "alog") {
+    var Lw = +t.dataset.w, La = wk(Lw); La.log = La.log || {};
+    La.log[t.dataset.f] = val;
+    touchWeek(Lw);
   } else if (act === "log") {
     var L = wk(S.ui.pickW); L.log = L.log || {};
     L.log[t.dataset.f] = val;
