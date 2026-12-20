@@ -1392,6 +1392,18 @@ function athleteWeek(week) {
   var zone2 = rehabSession("z2", "Easy cardio", "30 min", [
     ["Easy bike, swim or brisk walk", 1, "30 min", "you can still talk in full sentences"]
   ]);
+  // Twice a week at home, no gym: the knee and back work and the mobility, in about 20 minutes.
+  var home = rehabSession("home", "Home mobility and rehab", "~20 min · no equipment", [
+    ["Cat-cow", 1, "8"],
+    ["Thoracic open book", 1, "8 / side"],
+    ["90/90 hip switch", 1, "6 / side"],
+    ["Couch stretch", 1, "45 s / side", "against a sofa or wall"],
+    ["Spanish squat hold", 2, spanish, "band or towel looped round something sturdy; a wall sit works too"],
+    ["Back extension on the floor", 2, "12", "lie face down, lift chest and legs slowly, no over-arching"],
+    ["Balanced single-leg RDL", 2, "8 / side", "bodyweight, slow, hips square"],
+    ["Bird dog", 2, "6 / side", "hold 10 s"],
+    ["Side plank", 2, "30 s / side"]
+  ]);
 
   var expl = p === 1 ? [
     ["Pogo hops", S2, "15", "stiff ankles, quick contacts"],
@@ -1430,6 +1442,17 @@ function athleteWeek(week) {
     ["Farmer carry", S2, "30 m", "tall, ribs down", true]
   ]);
 
+  // One gym session for the whole upper body: the push and pull days in one.
+  var upper = rehabSession("upper", "Upper body", "~55 min", [
+    ["Bench press", S3, reps === "5" ? "6" : reps, lightNote, true],
+    ["Pull-ups", S3, p === 3 ? "5, add weight" : "max", "log the reps you get"],
+    ["Standing shoulder press", S2, reps === "5" ? "6" : hiReps, "", true],
+    ["Single-arm dumbbell row", S2, hiReps + " / side", "", true],
+    ["Landmine press", S2, "8 / side", "kind to the shoulder", true],
+    ["Farmer carry", S2, "30 m", "tall, ribs down", true],
+    ["Dead bug", S2, "8 / side", "low back stays flat"]
+  ]);
+
   var court = rehabSession("court", "Court and speed", "~50 min", [
     ["Acceleration sprint", p === 1 ? 4 : p === 2 ? 5 : 6, p === 1 ? "15 m" : "20 m", p === 1 ? "80% effort, walk back" : p === 2 ? "90%, walk back" : "full speed, full rest"],
     ["Lateral shuffle to sprint", 3, "10 m / side"],
@@ -1442,22 +1465,27 @@ function athleteWeek(week) {
     items: [{ kind: "note", text: "Nothing scheduled. A walk, or ten minutes of the Wednesday mobility if you feel stiff." }]
   };
 
+  // Three gym days and two short home days. Saturday is free, with court or shooting if you feel like it.
+  var optional = {
+    id: "sat-opt", title: "Court or shooting", meta: "optional", hi: 0,
+    items: [{ kind: "note", text: "Nothing you have to do. Play or shoot if you feel like it, and log it under extras. Keep it easy if your legs are heavy from Friday." }]
+  };
   var out = {
     mon: [primer, lower],
-    tue: [primer, upperA],
-    wed: [rehab, zone2],
-    thu: [primer, explosive, lowerB],
-    fri: [primer, upperB],
-    sat: [primer, court],
+    tue: [home],
+    wed: [primer, upper],
+    thu: [home],
+    fri: [primer, explosive, lowerB],
+    sat: [optional],
     sun: [rest]
   };
 
   if (week === 8) {
-    out.sat = [primer, rehabSession("retest", "Retest", "fresh, before the court work", [
+    out.sat = [primer, rehabSession("retest", "Retest", "fresh, ~20 min", [
       ["Broad jump", 3, "best of 3", "write the best in cm in the note"],
       ["Pull-ups", 1, "max reps"],
       ["Knee-to-wall ankle test", 1, "cm / side", "toe distance from the wall with the knee touching"]
-    ]), court];
+    ])];
   }
   if (test) {
     out.sat = [primer, rehabSession("test", "Test day", "fresh, full warm-up", [
@@ -1565,8 +1593,8 @@ function athLiftsHTML() {
 function viewAthGuide() {
   return '<section class="blk"><span class="eyebrow">How this plan works</span><div class="panel">' +
     '<details class="acc" open><summary>The week</summary><div class="body">' +
-    "<p>Monday lower strength. Tuesday upper push. Wednesday mobility and knee and back rehab, plus easy cardio. Thursday explosive work, then lower power. Friday upper pull. Saturday court and speed. Sunday off.</p>" +
-    "<p>Every training day opens with eight minutes of warm-up mobility. Do it even when you are short on time.</p>" +
+    "<p>Three gym days and two short home days. Monday lower strength. Tuesday 20 minutes of mobility and knee and back rehab at home. Wednesday upper body. Thursday the same home session. Friday explosive work, then lower power. Saturday free, with court or shooting if you feel like it. Sunday off.</p>" +
+    "<p>Every gym day opens with eight minutes of warm-up mobility. Do it even when you are short on time. The home sessions need no equipment: a band or a towel looped round something sturdy for the Spanish squat, or a wall sit in its place.</p>" +
     "</div></details>" +
     '<details class="acc"><summary>Knee and back rehab</summary><div class="body">' +
     "<p>Spanish squat holds load the patellar tendon without much knee bend under load, so they show up four times a week and get longer as the plan goes. Back extensions and balanced single-leg RDLs build the hips and back muscles that protect the spine.</p>" +
@@ -1741,7 +1769,7 @@ function restSeconds(it) {
 function needsLongRest(it) { return restSeconds(it) === 180; }
 /* Athlete plan: mobility, holds and cardio are not rested between sets; big lifts and
    anything explosive get two minutes so every rep stays fast and clean. */
-var ATH_NOREST = /^(primer|rehab|z2|court)[:]/;
+var ATH_NOREST = /^(primer|rehab|z2|court|home)[:]/;
 var ATH_FAST = /jump|hop|bound|throw|toss|pass|sprint|swing|snap-down/i;
 var ATH_BIG = /deadlift|goblet squat|leg press|bench press|hip thrust|pull-ups|shoulder press|split squat/i;
 function athleteRest(it) {
