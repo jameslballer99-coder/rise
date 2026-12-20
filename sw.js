@@ -1,5 +1,5 @@
 /* Rise service worker — cache-first, so the app opens with no signal. */
-var CACHE = "rise-athlete-v5";
+var CACHE = "rise-athlete-v6";
 var CORE = ["./", "./index.html", "./manifest.webmanifest",
             "./icon-180.png", "./icon-192.png", "./icon-512.png", "./icon-maskable.png"];
 

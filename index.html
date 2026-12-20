@@ -1442,14 +1442,15 @@ function athleteWeek(week) {
     ["Farmer carry", S2, "30 m", "tall, ribs down", true]
   ]);
 
-  // One gym session for the whole upper body: the push and pull days in one.
-  var upper = rehabSession("upper", "Upper body", "~55 min", [
+  // One gym session for the whole upper body, done twice a week (Monday and Thursday).
+  var upper = rehabSession("upper", "Upper body", "~60 min", [
     ["Bench press", S3, reps === "5" ? "6" : reps, lightNote, true],
-    ["Pull-ups", S3, p === 3 ? "5, add weight" : "max", "log the reps you get"],
+    ["Lat pulldown", S3, reps === "5" ? "6" : hiReps, "pull to the top of the chest, no swinging", true],
     ["Standing shoulder press", S2, reps === "5" ? "6" : hiReps, "", true],
     ["Single-arm dumbbell row", S2, hiReps + " / side", "", true],
-    ["Landmine press", S2, "8 / side", "kind to the shoulder", true],
-    ["Farmer carry", S2, "30 m", "tall, ribs down", true],
+    ["Incline dumbbell press", S2, hiReps, "", true],
+    ["Face pull", S2, "15", "rope to the forehead, elbows high, for the shoulders", true],
+    ["Pallof press", S2, "10 / side", "abs: brace and don't let the cable turn you", true],
     ["Dead bug", S2, "8 / side", "low back stays flat"]
   ]);
 
@@ -1465,17 +1466,18 @@ function athleteWeek(week) {
     items: [{ kind: "note", text: "Nothing scheduled. A walk, or ten minutes of the Wednesday mobility if you feel stiff." }]
   };
 
-  // Three gym days and two short home days. Saturday is free, with court or shooting if you feel like it.
+  // Three gym days and two short home days: upper body Monday and Thursday, jumps and lower body
+  // Wednesday, home mobility and rehab Tuesday and Friday. Saturday is free.
   var optional = {
     id: "sat-opt", title: "Court or shooting", meta: "optional", hi: 0,
-    items: [{ kind: "note", text: "Nothing you have to do. Play or shoot if you feel like it, and log it under extras. Keep it easy if your legs are heavy from Friday." }]
+    items: [{ kind: "note", text: "Nothing you have to do. Play or shoot if you feel like it, and log it under extras. Keep the jumping light so your knees are fresh for Wednesday." }]
   };
   var out = {
-    mon: [primer, lower],
+    mon: [primer, upper],
     tue: [home],
-    wed: [primer, upper],
-    thu: [home],
-    fri: [primer, explosive, lowerB],
+    wed: [primer, explosive, lower],
+    thu: [primer, upper],
+    fri: [home],
     sat: [optional],
     sun: [rest]
   };
@@ -1593,11 +1595,11 @@ function athLiftsHTML() {
 function viewAthGuide() {
   return '<section class="blk"><span class="eyebrow">How this plan works</span><div class="panel">' +
     '<details class="acc" open><summary>The week</summary><div class="body">' +
-    "<p>Three gym days and two short home days. Monday lower strength. Tuesday 20 minutes of mobility and knee and back rehab at home. Wednesday upper body. Thursday the same home session. Friday explosive work, then lower power. Saturday free, with court or shooting if you feel like it. Sunday off.</p>" +
+    "<p>Three gym days and two short home days. Monday upper body. Tuesday 20 minutes of mobility and knee and back rehab at home. Wednesday jumps and throws, then lower strength. Thursday upper body again. Friday the same home session. Saturday free, with court or shooting if you feel like it. Sunday off.</p>" +
     "<p>Every gym day opens with eight minutes of warm-up mobility. Do it even when you are short on time. The home sessions need no equipment: a band or a towel looped round something sturdy for the Spanish squat, or a wall sit in its place.</p>" +
     "</div></details>" +
     '<details class="acc"><summary>Knee and back rehab</summary><div class="body">' +
-    "<p>Spanish squat holds load the patellar tendon without much knee bend under load, so they show up four times a week and get longer as the plan goes. Back extensions and balanced single-leg RDLs build the hips and back muscles that protect the spine.</p>" +
+    "<p>Spanish squat holds load the patellar tendon without much knee bend under load, so they show up three times a week and get longer as the plan goes. Back extensions and balanced single-leg RDLs build the hips and back muscles that protect the spine.</p>" +
     "<p>Nothing here rounds the spine under load: no sit-ups and no ab wheel. Core work is dead bugs, bird dogs, side planks and carries.</p>" +
     "</div></details>" +
     '<details class="acc"><summary>Building muscle</summary><div class="body">' +
