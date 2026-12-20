@@ -28,6 +28,8 @@
 .wtgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:8px}
 .wtgrid label{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .wtgrid input{min-height:38px;padding:0 6px;border-radius:8px;border:1px solid var(--line, #ccc);background:transparent;color:inherit;font:inherit}
+.asbar{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.asbar .btn{flex:none;min-height:40px;padding:0 14px}
 </style>
 </head>
 <body>
@@ -2156,13 +2158,17 @@ function restGuideHTML(week, dk) {
     "</div></section>";
 }
 
+function syncBarInner() {
+  var why = window.AlfredSync && window.AlfredSync.needsYou();
+  return why ? '<div class="alert warn asbar"><span><b>Alfred isn\u2019t getting your updates.</b> ' + esc(why) + '.</span><button class="btn" data-act="as-fix">Reconnect</button></div>' : "";
+}
 function viewToday() {
   var week = S.ui.w, dk = S.ui.d;
   var W = inRehab() ? null : P.weeks[week - 1];
   var ss = slotSessions(week, dk), D = day(week, dk);
   var pr = dayProgress(week, dk);
   var isRest = pr.total === 0;
-  var h = "";
+  var h = '<div id="as-bar">' + syncBarInner() + "</div>";
 
   if (inRehab()) {
     var BM = blockMeta(week);
@@ -2989,6 +2995,7 @@ document.addEventListener("click", function (ev) {
       if (msg) alert(msg); else openSheet();
       break;
     }
+    case "as-fix": if (window.AlfredSync) window.AlfredSync.tap(); break;
     case "as-off": if (window.AlfredSync) window.AlfredSync.off(); openSheet(); break;
     case "as-now": if (window.AlfredSync) window.AlfredSync.resend(); break;
     case "closeSheet": closeSheet(); break;
@@ -3147,7 +3154,7 @@ function riseSyncDays() {
 loadLocal();
 if (window.AlfredSync) {
   window.AlfredSync.init({ prefix: "tr", name: "Rise", days: riseSyncDays, workouts: riseWorkouts, workoutCalendar: "Rise workouts", workoutPrefix: "rk", clientId: "518910075430-i2oi5eul2622mplgqaikimlaps1mmvpt.apps.googleusercontent.com" });
-  window.AlfredSync.onStatus(function (x) { var e = el("as-status"); if (e) e.textContent = alfredSyncLine(x); });
+  window.AlfredSync.onStatus(function (x) { var e = el("as-status"); if (e) e.textContent = alfredSyncLine(x); var b = el("as-bar"); if (b) b.innerHTML = syncBarInner(); });
 }
 /* Back injury after week 1: the app now opens on the rebuild block. */
 if (!S.settings.phase) {
