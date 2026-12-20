@@ -431,6 +431,23 @@ section.blk.quote{margin:16px 0 20px}
 .repcell small{font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:11px;color:var(--faint)}
 .repcell input{width:52px;height:38px;border:1px solid var(--line);border-radius:8px;background:var(--raise);
   text-align:center;font-family:"IBM Plex Mono",monospace;font-size:15px;padding:0}
+
+/* ---------- glance: compact live card for embedding (Jarvis) ---------- */
+#glance{display:none}
+html.glance #glance{display:block}
+html.glance header.app,html.glance nav.tabs,html.glance #view,html.glance #timerHost,html.glance #splash,html.glance .sheet{display:none!important}
+html.glance body{padding-bottom:0;background:transparent}
+.gl{padding:12px 14px 12px;max-width:560px;margin:0 auto}
+.gl-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.gl-k{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;letter-spacing:.02em}
+.gl-w{font-size:13px;color:var(--muted)}
+.gl-t{margin-top:6px;font-size:15px;font-weight:600;line-height:1.35}
+.gl-r{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:7px;font-size:13.5px;color:var(--ink-2)}
+.gl-r b{font-family:"IBM Plex Mono",monospace;font-weight:600;color:var(--ink)}
+.gl-live{display:inline-flex;align-items:center;gap:6px;color:var(--faint);font-size:12.5px}
+.gl-live i{width:7px;height:7px;border-radius:50%;background:var(--faint)}
+.gl-live.on i{background:var(--ok)}
+.gl-done{color:var(--ok);font-weight:600}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 
@@ -469,6 +486,7 @@ section.blk.quote{margin:16px 0 20px}
   </div>
 </header>
 
+<section id="glance" aria-live="polite"></section>
 <main class="wrap" id="view"></main>
 <div id="timerHost"></div>
 
@@ -519,17 +537,51 @@ var S = {
   },
   weeks: {},
   rehab: {},
+  athlete: {},
   ui: { tab: "today", w: 1, d: "mon", pickW: 1 }
 };
-var db = null, saveTimers = {};
+var db = null, saveTimers = {}, migratedNow = false;
 
 function blankWeek() { return { updatedAt: 0, d: {}, log: {} }; }
 
 /* Two blocks share the app: the back rebuild, then the jump programme. Each
    keeps its own weeks so neither overwrites the other. */
-function inRehab() { return S.settings.phase !== "jump"; }
-function store() { return inRehab() ? S.rehab : S.weeks; }
-function NWEEKS() { return inRehab() ? REHAB.length : 24; }
+function inRehab() { return S.settings.phase !== "jump"; }        // any code-built block (rebuild or athlete)
+function isAthlete() { return S.settings.phase === "athlete"; }
+function store() { return isAthlete() ? S.athlete : inRehab() ? S.rehab : S.weeks; }
+function NWEEKS() { return isAthlete() ? ATH.length : inRehab() ? REHAB.length : 24; }
+function blockPre() { return isAthlete() ? "a" : inRehab() ? "r" : ""; }
+function blockName() { return isAthlete() ? "Athlete plan" : inRehab() ? "Back rebuild" : "Jump programme"; }
+/* What the week is about, for the code-built blocks. */
+function blockMeta(week) {
+  if (isAthlete()) {
+    var A = ATH[week - 1] || ATH[0];
+    return { load: A.load, phase: A.phase, focus: A.focus, line: A.phase + " phase · " + A.scheme };
+  }
+  var R = REHAB[week - 1] || REHAB[0];
+  return { load: R.load, phase: "Back rebuild", focus: R.focus, line: "holds " + R.hold + " · " + R.rounds + " rounds · walk " + R.walk };
+}
+function nextMonday() {
+  var d = new Date(); d.setHours(0, 0, 0, 0);
+  var add = (8 - d.getDay()) % 7;
+  d.setDate(d.getDate() + add);
+  return isoDate(d);
+}
+/* Move between blocks without losing any log. Each block remembers its own start date. */
+function switchBlock(ph, start) {
+  if (["rehab", "jump", "athlete"].indexOf(ph) < 0) return;
+  var st = S.settings;
+  st.starts = st.starts || {};
+  st.starts[st.phase || "rehab"] = st.start;
+  st.phase = ph;
+  st.start = start || st.starts[ph] || nextMonday();
+  st.starts[ph] = st.start;
+  st.updatedAt = Date.now();
+  sessCache = {};
+  var tp = todayPos();
+  S.ui.w = tp ? tp.w : 1; S.ui.d = tp ? tp.d : "mon"; S.ui.pickW = S.ui.w; S.ui.tab = "today"; S.ui.month = null;
+  pushSettings(); saveLocal(); render();
+}
 function wk(n) { var st = store(); if (!st[n]) st[n] = blankWeek(); return st[n]; }
 function day(n, dk) { var w = wk(n); if (!w.d[dk]) w.d[dk] = { s: {}, ld: {}, reps: {}, hi: null, note: "", done: false }; return w.d[dk]; }
 function wid(n) { return "w" + (n < 10 ? "0" + n : n); }
@@ -542,11 +594,12 @@ function loadLocal() {
     if (o.settings) Object.assign(S.settings, o.settings);
     if (o.weeks) S.weeks = o.weeks;
     if (o.rehab) S.rehab = o.rehab;
+    if (o.athlete) S.athlete = o.athlete;
     if (o.ui) Object.assign(S.ui, o.ui);
   } catch (e) { /* first run, or storage blocked */ }
 }
 function saveLocal() {
-  try { localStorage.setItem(LS, JSON.stringify({ settings: S.settings, weeks: S.weeks, rehab: S.rehab, ui: S.ui })); }
+  try { localStorage.setItem(LS, JSON.stringify({ settings: S.settings, weeks: S.weeks, rehab: S.rehab, athlete: S.athlete, ui: S.ui })); }
   catch (e) { /* storage blocked — session-only */ }
 }
 
@@ -557,7 +610,7 @@ function touchWeek(n) {
 }
 function pushWeek(n) {
   if (!db) return;
-  var pre = inRehab() ? "r" : "";
+  var pre = blockPre();
   clearTimeout(saveTimers[n]);
   saveTimers[n] = setTimeout(function () {
     db.doc("weeks/" + pre + wid(n)).set(JSON.parse(JSON.stringify(store()[n]))).catch(function () {});
@@ -581,17 +634,23 @@ async function connect() {
   if (!db) return;
   try {
     var snap = await db.doc("state/settings").get();
-    if (snap.exists) {
-      var rem = snap.data();
-      if ((rem.updatedAt || 0) > (S.settings.updatedAt || 0)) Object.assign(S.settings, rem);
+    var remSet = snap.exists ? snap.data() : null;
+    if (remSet && (((remSet.updatedAt || 0) > (S.settings.updatedAt || 0)) || (migratedNow && remSet.athleteV))) {
+      Object.assign(S.settings, remSet);          // another device already moved to the athlete plan: use its dates
+      sessCache = {};
+    } else if (!remSet || (remSet.updatedAt || 0) < (S.settings.updatedAt || 0)) {
+      pushSettings();                              // this device is newer: send it up
     }
+    migratedNow = false;
+    var pos2 = todayPos();
+    if (pos2 && !pos2.before && !pos2.after) { S.ui.w = pos2.w; S.ui.d = pos2.d; S.ui.pickW = pos2.w; }
     var qs = await db.collection("weeks").get();
     qs.docs.forEach(function (ds) {
-      var rehabDoc = ds.id.charAt(0) === "r";
-      var n = parseInt(ds.id.replace(/^r?w/, ""), 10);
+      var c0 = ds.id.charAt(0);
+      var n = parseInt(ds.id.replace(/^[ra]?w/, ""), 10);
       var rem = ds.data();
       if (!n || !rem) return;
-      var into = rehabDoc ? S.rehab : S.weeks;
+      var into = c0 === "a" ? S.athlete : c0 === "r" ? S.rehab : S.weeks;
       if ((rem.updatedAt || 0) >= ((into[n] && into[n].updatedAt) || 0)) into[n] = rem;
     });
     saveLocal();
@@ -603,7 +662,7 @@ async function connect() {
 /* ---------------- backup ---------------- */
 
 function backupBlob() {
-  return JSON.stringify({ app: "rimgap", v: 1, saved: new Date().toISOString(), settings: S.settings, weeks: S.weeks, rehab: S.rehab }, null, 1);
+  return JSON.stringify({ app: "rimgap", v: 1, saved: new Date().toISOString(), settings: S.settings, weeks: S.weeks, rehab: S.rehab, athlete: S.athlete }, null, 1);
 }
 async function exportData() {
   var name = "rise-" + isoDate(new Date()) + ".json";
@@ -620,25 +679,77 @@ async function exportData() {
     a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-  } catch (e2) { alert("Could not save the file here. Open the app from your home screen and try again."); }
+  } catch (e2) { dlg({ msg: "Could not save the file here. Try again from the Rise app.", cancel: false }); }
 }
 function importData(file) {
   var fr = new FileReader();
   fr.onload = function () {
     var o;
-    try { o = JSON.parse(fr.result); } catch (e) { return alert("That file is not a Rise backup."); }
-    if (!o || o.app !== "rimgap" || !o.weeks) return alert("That file is not a Rise backup.");
-    if (!confirm("Replace everything on this device with the backup from " + (o.saved || "").slice(0, 10) + "?")) return;
-    Object.assign(S.settings, o.settings || {});
-    S.weeks = o.weeks;
-    S.rehab = o.rehab || {};
-    S.settings.updatedAt = Date.now();
-    saveLocal(); pushSettings();
-    for (var n = 1; n <= NWEEKS(); n++) if (store()[n]) { store()[n].updatedAt = Date.now(); pushWeek(n); }
-    sessCache = {};
-    closeSheet();
+    try { o = JSON.parse(fr.result); } catch (e) { return dlg({ msg: "That file is not a Rise backup.", cancel: false }); }
+    if (!o || o.app !== "rimgap" || !o.weeks) return dlg({ msg: "That file is not a Rise backup.", cancel: false });
+    dlg({
+      msg: "Replace everything in Rise with the backup from " + (o.saved || "").slice(0, 10) + "?",
+      ok: "Replace",
+      done: function (yes) {
+        if (!yes) return;
+        Object.assign(S.settings, o.settings || {});
+        S.weeks = o.weeks;
+        S.rehab = o.rehab || {};
+        if (o.athlete) S.athlete = o.athlete;
+        S.settings.updatedAt = Date.now();
+        saveLocal(); pushSettings();
+        pushAllWeeks();
+        sessCache = {};
+        closeSheet();
+      }
+    });
   };
   fr.readAsText(file);
+}
+
+/* Save every logged week of both blocks, one write at a time. */
+function pushAllWeeks() {
+  var now = Date.now(), jobs = [];
+  [["", S.weeks], ["r", S.rehab], ["a", S.athlete]].forEach(function (pair) {
+    Object.keys(pair[1]).forEach(function (k) {
+      var n = parseInt(k, 10), w = pair[1][k];
+      if (!n || !w) return;
+      w.updatedAt = now;
+      jobs.push(["weeks/" + pair[0] + wid(n), w]);
+    });
+  });
+  saveLocal();
+  if (!db) return;
+  jobs.reduce(function (p, j) {
+    return p.then(function () { return db.doc(j[0]).set(JSON.parse(JSON.stringify(j[1]))).catch(function () {}); });
+  }, Promise.resolve());
+}
+
+/* In-page dialogs: Claude pages block alert, confirm and prompt. */
+function dlg(opts) {
+  var host = el("dlg");
+  if (!host) { host = document.createElement("div"); host.id = "dlg"; document.body.appendChild(host); }
+  host.innerHTML = '<div class="dlg-scrim"></div><div class="dlg-card" role="dialog" aria-modal="true">' +
+    '<p class="dlg-msg"></p>' + (opts.input ? '<input class="txtin dlg-in" type="text" maxlength="80">' : "") +
+    '<div class="dlg-acts">' + (opts.cancel === false ? "" : '<button class="btn ghost dlg-no">Cancel</button>') +
+    '<button class="btn pri dlg-ok">' + esc(opts.ok || "OK") + "</button></div></div>";
+  host.querySelector(".dlg-msg").textContent = opts.msg;
+  host.dataset.open = "1";
+  var inp = host.querySelector(".dlg-in"), finished = false;
+  function close(v, ev) {
+    if (ev) ev.stopPropagation();
+    if (finished) return; finished = true;
+    host.dataset.open = "0"; host.innerHTML = "";
+    if (opts.done) opts.done(v);
+  }
+  host.querySelector(".dlg-ok").onclick = function (ev) { close(inp ? inp.value : true, ev); };
+  var no = host.querySelector(".dlg-no"); if (no) no.onclick = function (ev) { close(null, ev); };
+  host.querySelector(".dlg-scrim").onclick = function (ev) { close(null, ev); };
+  host.onkeydown = function (ev) {
+    if (ev.key === "Escape") close(null, ev);
+    else if (ev.key === "Enter" && inp) close(inp.value, ev);
+  };
+  (inp || host.querySelector(".dlg-ok")).focus();
 }
 
 /* ---------------- math ---------------- */
@@ -862,9 +973,9 @@ function libSets(s) {
 var sessCache = {};
 function sessionsFor(week) {
   if (inRehab()) {
-    var rk = "r" + week;
+    var rk = blockPre() + week;
     if (sessCache[rk]) return sessCache[rk].v;
-    var rv = rehabWeek(week);
+    var rv = isAthlete() ? athleteWeek(week) : rehabWeek(week);
     sessCache[rk] = { k: rk, v: rv };
     return rv;
   }
@@ -1138,6 +1249,241 @@ function rehabWeek(week) {
     ]), walk()];
   }
   return out;
+}
+
+
+/* ---------------- athlete plan ---------------- */
+
+/* Twelve weeks for a basketball body after the back rebuild. Every week has
+   mobility and knee and back rehab in it; muscle is built on back-friendly
+   lifts; explosiveness comes from throws, jumps and sprints rather than max
+   jumping alone. Spanish squats look after the knees, back extensions and
+   single-leg RDLs look after the back and hips. No sit-ups, no ab wheel and no
+   loaded rounding of the spine anywhere in it. */
+var ATH = [
+  { phase: "Restore", load: "Base",   p: 1, scheme: "3 x 10–12, 3 in the tank", focus: "Groove the patterns and rebuild work capacity. Leave three reps in the tank on every lift. Jumps stay low and quiet." },
+  { phase: "Restore", load: "Base",   p: 1, scheme: "3 x 10–12, 3 in the tank", focus: "Same week, a little more weight where last week felt easy. Knees and back should feel better at the end of a session, not worse." },
+  { phase: "Restore", load: "Base",   p: 1, scheme: "3 x 10–12, 2 in the tank", focus: "Last week of the base. The last rep of each set should now take real effort, still with clean form." },
+  { phase: "Restore", load: "Deload", p: 1, scheme: "2 sets, lighter loads", focus: "Down week. Two sets of everything at lighter weights and half the jumps. Keep every mobility and rehab session." },
+  { phase: "Build",   load: "Muscle", p: 2, scheme: "4 x 8–10, 2 in the tank", focus: "Muscle phase. More sets at 8 to 10 reps, the last rep hard but clean. Jumps and throws get bigger." },
+  { phase: "Build",   load: "Muscle", p: 2, scheme: "4 x 8–10, 2 in the tank", focus: "Add weight when every set hits the top of the range. Spanish squat holds get longer." },
+  { phase: "Build",   load: "Muscle", p: 2, scheme: "4 x 8–10, 1–2 in the tank", focus: "Hardest muscle week. Sleep and food are what turn this week into muscle." },
+  { phase: "Build",   load: "Deload", p: 2, scheme: "2 sets, lighter loads + retest", focus: "Down week, then a short retest on Saturday: broad jump, pull-ups and the knee-to-wall ankle test." },
+  { phase: "Power",   load: "Power",  p: 3, scheme: "4 x 5–6, fast", focus: "Power phase. Heavier and fewer reps, each big lift followed by a jump or throw. Every rep moves fast." },
+  { phase: "Power",   load: "Power",  p: 3, scheme: "4 x 5–6, fast", focus: "Same shape, a little heavier. Stop a set the moment the bar or the jump slows down." },
+  { phase: "Power",   load: "Power",  p: 3, scheme: "4 x 4–6, fast", focus: "Peak week for power. Full rest between jumps and sprints: quality beats volume." },
+  { phase: "Power",   load: "Test",   p: 3, scheme: "light lifting, test Saturday", focus: "Test week. Light lifting early in the week, then test fresh on Saturday and compare with week 8." }
+];
+
+function athleteWeek(week) {
+  var A = ATH[week - 1] || ATH[0], p = A.p;
+  var dl = A.load === "Deload", test = A.load === "Test", easy = dl || test;
+  var S3 = easy ? 2 : (p === 1 ? 3 : 4);                  // sets on the main lifts
+  var S2 = easy ? 2 : 3;                                    // sets on accessories
+  var reps = p === 1 ? "10" : p === 2 ? "8" : "5";
+  var hiReps = p === 1 ? "12" : p === 2 ? "10" : "6";
+  var spanish = p === 1 ? "30 s" : p === 2 ? "45 s" : "45 s, heavier band";
+  var lightNote = easy ? "about 60% of last week's weight" : "";
+
+  var primer = rehabSession("primer", "Warm-up mobility", "~8 min", [
+    ["Cat-cow", 1, "8"],
+    ["World's greatest stretch", 1, "4 / side"],
+    ["Knee-to-wall ankle rock", 1, "10 / side"],
+    ["Glute bridge", 1, "12"],
+    ["Band pull-apart", 1, "15"]
+  ]);
+
+  var lowerA = p === 1 ? [
+    ["Spanish squat hold", S2, spanish, "band behind the knees, shins vertical — knee rehab"],
+    ["Goblet squat to a box", S3, hiReps, lightNote || "sit back, chest tall", true],
+    ["Dumbbell RDL", S3, reps, lightNote || "hips back, flat back", true],
+    ["Reverse lunge", S2, "8 / side", "", true],
+    ["Back extension", S2, "12", "hinge at the hips, squeeze the glutes, no over-arching", true],
+    ["Seated calf raise", S2, "12", "3 s pause at the bottom", true]
+  ] : p === 2 ? [
+    ["Spanish squat hold", S2, spanish, "knee rehab"],
+    ["Trap-bar deadlift", S3, reps, lightNote || "push the floor away, flat back", true],
+    ["Leg press", S3, hiReps, lightNote, true],
+    ["Rear-foot elevated split squat", S2, "8 / side", "", true],
+    ["Back extension", S2, "10", "add a plate when 12 is easy", true],
+    ["Standing calf raise", S2, "10", "", true]
+  ] : [
+    ["Spanish squat hold", S2, spanish, "knee rehab"],
+    ["Trap-bar deadlift", S3, test ? "3" : reps, lightNote || "fast up, then the box jump", true],
+    ["Box jump", test ? 2 : S3, "3", "60–90 s after each deadlift set, step down"],
+    ["Leg press", S2, "6", lightNote, true],
+    ["Rear-foot elevated split squat", S2, "6 / side", "", true],
+    ["Back extension", S2, "8", "weighted, controlled", true]
+  ];
+  var lower = rehabSession("lowerA", "Lower strength", p === 3 ? "lift + jump pairs" : "~45 min", lowerA);
+
+  var upperA = rehabSession("upperA", "Upper push", "~40 min", [
+    ["Bench press", S3, reps === "5" ? "6" : reps, lightNote, true],
+    ["Chest-supported row", S3, hiReps, lightNote, true],
+    ["Standing shoulder press", S2, reps === "5" ? "6" : hiReps, "", true],
+    ["Lat pulldown", S2, hiReps, "", true],
+    ["Lateral raise", S2, "12–15", "", true],
+    ["Dead bug", S2, "8 / side", "low back stays flat"]
+  ]);
+
+  var rehab = rehabSession("rehab", "Mobility and rehab", "~35 min · knee and back", [
+    ["Cat-cow", 2, "8"],
+    ["Thoracic open book", 2, "8 / side"],
+    ["90/90 hip switch", 2, "6 / side"],
+    ["Couch stretch", 2, "45 s / side", "front of the hip and quad"],
+    ["Spanish squat hold", 3, spanish, "knee rehab"],
+    ["Back extension", 2, "12", "bodyweight, slow"],
+    ["Balanced single-leg RDL", 2, "8 / side", "slow, reach long, hips square", true],
+    ["Slow single-leg calf raise", 2, "12 / side", "3 s down"],
+    ["Bird dog", 2, "6 / side", "hold 10 s"],
+    ["Side plank", 2, "30 s / side"]
+  ]);
+  var zone2 = rehabSession("z2", "Easy cardio", "30 min", [
+    ["Easy bike, swim or brisk walk", 1, "30 min", "you can still talk in full sentences"]
+  ]);
+
+  var expl = p === 1 ? [
+    ["Pogo hops", S2, "15", "stiff ankles, quick contacts"],
+    ["Snap-down", S2, "5", "drop and freeze in a good landing"],
+    ["Box jump", S2, "3", "low box, step down"],
+    ["Med-ball chest pass", S2, "5", "into a wall, as hard as you can"],
+    ["Med-ball rotational throw", S2, "5 / side"]
+  ] : p === 2 ? [
+    ["Box jump", S3, "3", "step down"],
+    ["Broad jump", S2, "3", "stick every landing"],
+    ["Lateral bound", S2, "4 / side", "stick each landing for a second"],
+    ["Med-ball scoop toss", S3, "3"],
+    ["Kettlebell swing", S3, "10", "snap the hips", true]
+  ] : [
+    ["Approach jump", test ? 2 : S3, "2", "full intent, 2 min rest"],
+    ["Hurdle hop", S2, "4", "short contacts"],
+    ["Lateral bound", S2, "5 / side"],
+    ["Med-ball overhead throw", S3, "3", "backwards, for height"],
+    ["Kettlebell swing", S2, "8", "heavy", true]
+  ];
+  var explosive = rehabSession("expl", "Explosive", "first, while fresh", expl);
+  var lowerB = rehabSession("lowerB", "Lower power", "~30 min", [
+    ["Hip thrust", S3, hiReps, lightNote, true],
+    ["Balanced single-leg RDL", S2, "8 / side", "dumbbell in the opposite hand", true],
+    ["Step-up", S2, "8 / side", "knee-height box", true],
+    ["Spanish squat hold", S2, spanish],
+    ["Copenhagen plank, short lever", 2, "20 s / side", "inner thigh and groin"]
+  ]);
+
+  var upperB = rehabSession("upperB", "Upper pull", "~40 min", [
+    ["Pull-ups", S3, p === 3 ? "5, add weight" : "max", "log the reps you get"],
+    ["Incline dumbbell press", S2, hiReps, "", true],
+    ["Single-arm dumbbell row", S2, hiReps + " / side", "", true],
+    ["Landmine press", S2, "8 / side", "kind to the shoulder", true],
+    ["Hammer curl", S2, "10", "", true],
+    ["Farmer carry", S2, "30 m", "tall, ribs down", true]
+  ]);
+
+  var court = rehabSession("court", "Court and speed", "~50 min", [
+    ["Acceleration sprint", p === 1 ? 4 : p === 2 ? 5 : 6, p === 1 ? "15 m" : "20 m", p === 1 ? "80% effort, walk back" : p === 2 ? "90%, walk back" : "full speed, full rest"],
+    ["Lateral shuffle to sprint", 3, "10 m / side"],
+    ["Sprint and stop", 3, "10 m", "stop in two steps, knees soft"],
+    ["Shooting and skills", 1, "30 min", "a pickup game instead is fine, up to 75 min"],
+    ["Mobility flow", 1, "10 min"]
+  ]);
+  var rest = {
+    id: "rest", title: "Rest", meta: "free day", hi: 0,
+    items: [{ kind: "note", text: "Nothing scheduled. A walk, or ten minutes of the Wednesday mobility if you feel stiff." }]
+  };
+
+  var out = {
+    mon: [primer, lower],
+    tue: [primer, upperA],
+    wed: [rehab, zone2],
+    thu: [primer, explosive, lowerB],
+    fri: [primer, upperB],
+    sat: [primer, court],
+    sun: [rest]
+  };
+
+  if (week === 8) {
+    out.sat = [primer, rehabSession("retest", "Retest", "fresh, before the court work", [
+      ["Broad jump", 3, "best of 3", "write the best in cm in the note"],
+      ["Pull-ups", 1, "max reps"],
+      ["Knee-to-wall ankle test", 1, "cm / side", "toe distance from the wall with the knee touching"]
+    ]), court];
+  }
+  if (test) {
+    out.sat = [primer, rehabSession("test", "Test day", "fresh, full warm-up", [
+      ["Standing vertical jump", 3, "best of 3", "reach minus standing reach, in the note"],
+      ["Broad jump", 3, "best of 3"],
+      ["Trap-bar deadlift", 1, "3–5 rep max", "never a 1-rep max", true],
+      ["Pull-ups", 1, "max reps"],
+      ["Knee-to-wall ankle test", 1, "cm / side"],
+      ["Side plank", 1, "max / side", "seconds"]
+    ])];
+  }
+  return out;
+}
+
+function athleteDone() {
+  var done = 0, tot = 0;
+  for (var n = 1; n <= ATH.length; n++) {
+    DAYS.forEach(function (dk) {
+      var pr = dayProgress(n, dk);
+      if (!pr.total) return;
+      tot++;
+      var r = S.athlete[n] && S.athlete[n].d && S.athlete[n].d[dk];
+      if ((r && r.done) || pr.done >= pr.total) done++;
+    });
+  }
+  return { done: done, total: tot };
+}
+
+function viewAthProg() {
+  var p = athleteDone(), tp = todayPos();
+  var pct = p.total ? Math.round(p.done / p.total * 100) : 0;
+  var h = '<section class="blk"><span class="eyebrow">Athlete plan</span><div class="panel lift">' +
+    '<div class="stat3">' +
+    '<div><div class="v">' + p.done + "/" + p.total + '</div><div class="k">sessions</div></div>' +
+    '<div><div class="v">' + pct + '%</div><div class="k">complete</div></div>' +
+    '<div><div class="v">' + (tp && !tp.before ? tp.w : 0) + "/" + ATH.length + '</div><div class="k">weeks</div></div>' +
+    "</div>" +
+    '<div class="bar" style="margin:0 12px 12px"><i class="fill" style="width:' + pct + '%"></i></div>' +
+    "</div></section>";
+  h += '<section class="blk"><span class="eyebrow">Phases</span><div class="panel">' +
+    [["Restore", "Weeks 1–4", "Patterns, work capacity, low jumps. Week 4 is a down week."],
+     ["Build", "Weeks 5–8", "Muscle: more sets at 8–10 reps, bigger jumps and throws. Week 8 is a down week with a retest."],
+     ["Power", "Weeks 9–12", "Heavier lifts paired with jumps and throws, faster sprints. Week 12 is the test."]].map(function (r, i) {
+      var on = tp && !tp.before && Math.ceil(tp.w / 4) === i + 1, past = tp && !tp.before && Math.ceil(tp.w / 4) > i + 1;
+      return '<div class="stagerow' + (on ? " on" : past ? " past" : "") + '"><span class="sn">' + (i + 1) + '</span><span class="sb"><span class="st">' +
+        esc(r[0]) + '</span><span class="sm">' + esc(r[2]) + '</span><span class="sw">' + esc(r[1]) + "</span></span></div>";
+    }).join("") + "</div></section>";
+  h += '<section class="blk"><span class="eyebrow">Tests</span><div class="panel"><div class="hi"><div class="note">' +
+    "Week 8 and week 12 Saturdays. Write each result in that day's note so you can compare them.</div></div>" +
+    '<div class="exlist">' +
+    [["Broad jump", "best of 3, in cm"], ["Standing vertical", "week 12, best of 3"], ["Pull-ups", "max reps"],
+     ["Knee-to-wall ankle test", "cm each side"], ["Trap-bar deadlift", "week 12, a 3–5 rep max"]].map(function (r) {
+      return '<div class="r"><span class="n">' + esc(r[0]) + "<em>" + esc(r[1]) + "</em></span></div>";
+    }).join("") + "</div></div></section>";
+  return h;
+}
+
+function viewAthGuide() {
+  return '<section class="blk"><span class="eyebrow">How this plan works</span><div class="panel">' +
+    '<details class="acc" open><summary>The week</summary><div class="body">' +
+    "<p>Monday lower strength. Tuesday upper push. Wednesday mobility and knee and back rehab, plus easy cardio. Thursday explosive work, then lower power. Friday upper pull. Saturday court and speed. Sunday off.</p>" +
+    "<p>Every training day opens with eight minutes of warm-up mobility. Do it even when you are short on time.</p>" +
+    "</div></details>" +
+    '<details class="acc"><summary>Knee and back rehab</summary><div class="body">' +
+    "<p>Spanish squat holds load the patellar tendon without much knee bend under load, so they show up four times a week and get longer as the plan goes. Back extensions and balanced single-leg RDLs build the hips and back muscles that protect the spine.</p>" +
+    "<p>Nothing here rounds the spine under load: no sit-ups and no ab wheel. Core work is dead bugs, bird dogs, side planks and carries.</p>" +
+    "</div></details>" +
+    '<details class="acc"><summary>Building muscle</summary><div class="body">' +
+    "<p>Add weight when every set reaches the top of its rep range with clean form. Most sets should end with one to three reps left in the tank. Eat enough protein and sleep: that is where the muscle is made.</p>" +
+    "</div></details>" +
+    '<details class="acc"><summary>Explosiveness</summary><div class="body">' +
+    "<p>Jumps, throws and sprints come first in a session, when you are fresh, and every rep is full intent. Stop a set when it visibly slows down. Quality is the whole point.</p>" +
+    "</div></details>" +
+    '<details class="acc"><summary>When to back off</summary><div class="body">' +
+    "<p>Mild stiffness that eases as you warm up is fine. Knee pain that gets worse during a session, back pain that runs below the knee, pins and needles, or anything worse the next morning means drop that exercise for the day and go back a week if it repeats. If it does not settle in a few days, get it looked at.</p>" +
+    "</div></details></div>" +
+    '<div class="sub">General training guidance, not a diagnosis. If something reproduces your old pain, stop and get it assessed.</div></section>';
 }
 
 /* ---------------- which session sits on which weekday ---------------- */
@@ -1623,9 +1969,9 @@ function viewToday() {
   var h = "";
 
   if (inRehab()) {
-    var R = REHAB[week - 1] || REHAB[0];
-    h += '<div class="alert acc"><b>Back rebuild, week ' + week + " of " + REHAB.length + ".</b> " +
-      esc(R.focus) + "</div>";
+    var BM = blockMeta(week);
+    h += '<div class="alert ' + (/deload/i.test(BM.load) ? "warn" : "acc") + '"><b>' + esc(blockName()) + ", week " + week + " of " + NWEEKS() + ".</b> " +
+      esc(BM.focus) + "</div>";
   } else if (/DELOAD/i.test(W.load)) {
     h += '<div class="alert warn"><b>Deload week.</b> Loads drop to ' + Math.round(P.strength[week - 1].squat_pct * 100) + '%, jump volume roughly halves. This is a real down week, not a copy of last week.</div>';
   }
@@ -1730,7 +2076,7 @@ function viewCal() {
       h += '<span class="cday out' + (isToday ? " now" : "") + '">' + dnum + "</span>";
       continue;
     }
-    var rec = S.weeks[pos.w] && S.weeks[pos.w].d && S.weeks[pos.w].d[pos.d];
+    var rec = store()[pos.w] && store()[pos.w].d && store()[pos.w].d[pos.d];
     var pr = dayProgress(pos.w, pos.d);
     var rest = pr.total === 0;   // a day with nothing to tick is a rest day
     var state = rest ? "rest"
@@ -1739,7 +2085,7 @@ function viewCal() {
       : "todo";
     if (!rest) { schedThis++; if (state === "done") doneThis++; }
     var win = !inRehab() && WINDOWWK.indexOf(pos.w) >= 0 && pos.d === "sat";
-    var dl = !inRehab() && /DELOAD/i.test(P.weeks[pos.w - 1].load);
+    var dl = inRehab() ? /deload/i.test(blockMeta(pos.w).load) : /DELOAD/i.test(P.weeks[pos.w - 1].load);
     h += '<button class="cday ' + state + (isToday ? " now" : "") + (win ? " win" : "") + (dl ? " dl" : "") +
       '" data-act="goday" data-w="' + pos.w + '" data-d="' + pos.d + '"' +
       ' aria-label="' + dnum + " " + MONTHS[mo] + ", week " + pos.w + " " + DAYFULL[pos.d] + '">' +
@@ -1754,7 +2100,7 @@ function viewCal() {
     '<span><i class="k part"></i>started</span>' +
     '<span><i class="k todo"></i>to do</span>' +
     '<span><i class="k rest"></i>rest</span>' +
-    (inRehab() ? "" :
+    (inRehab() ? (isAthlete() ? '<span><i class="k dl"></i>deload week</span>' : "") :
       '<span><i class="k win"></i>dunk window</span>' +
       '<span><i class="k dl"></i>deload week</span>') + "</div>";
   h += '<div class="sub">' + doneThis + " of " + schedThis + " sessions completed this month. Tap any day to open it.</div></section>";
@@ -1762,13 +2108,12 @@ function viewCal() {
   /* the selected week, underneath */
   var week = S.ui.pickW;
   if (inRehab()) {
-    var R = REHAB[week - 1] || REHAB[0];
+    var BM2 = blockMeta(week);
     h += '<section class="blk"><span class="eyebrow">Week ' + week + '</span><div class="panel lift"><div class="hi">' +
       '<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">' +
-      '<span class="chip phase">Back rebuild</span><span class="chip rehab">' + esc(R.load) + "</span></div>" +
-      '<div style="margin-top:9px;font-size:13.5px;line-height:1.5">' + esc(R.focus) + "</div>" +
-      '<div class="barlab" style="margin-top:11px"><span>holds ' + esc(R.hold) + " · " + R.rounds +
-      " rounds</span><span>walk " + esc(R.walk) + "</span></div></div></div></section>";
+      '<span class="chip phase">' + esc(isAthlete() ? BM2.phase : "Back rebuild") + '</span><span class="chip ' + (/deload/i.test(BM2.load) ? "deload" : "rehab") + '">' + esc(BM2.load) + "</span></div>" +
+      '<div style="margin-top:9px;font-size:13.5px;line-height:1.5">' + esc(BM2.focus) + "</div>" +
+      '<div class="barlab" style="margin-top:11px"><span>' + esc(BM2.line) + "</span></div></div></div></section>";
     h += dayListHTML(week, tp);
     return h;
   }
@@ -1951,6 +2296,7 @@ function viewRehabProg() {
 }
 
 function viewProg() {
+  if (isAthlete()) return viewAthProg();
   if (inRehab()) return viewRehabProg();
   var week = S.ui.pickW, bt = bestTouch();
   var reach = +S.settings.reach, dunk = +S.settings.dunkTouch;
@@ -2070,6 +2416,7 @@ function viewProg() {
 
 function viewGuide() {
   var h = "";
+  if (isAthlete()) return viewAthGuide();
   if (inRehab()) {
     h += '<section class="blk"><span class="eyebrow">Why this block exists</span><div class="panel">' +
       '<details class="acc" open><summary>Endurance first, not strength</summary><div class="body">' +
@@ -2224,11 +2571,18 @@ function openSheet() {
     "</select></div></div>" +
     '<div class="syncline"><span class="syncdot' + (db ? " on" : "") + '"></span>' + (db ? "Synced to your account" : "Saved on this device") + "</div></section>" +
     '<section class="blk"><span class="eyebrow">Programme</span><div class="panel"><div class="hi">' +
-    '<div class="note">' + (inRehab()
-      ? "You are in the four-week back rebuild. The jump programme unlocks from the Progress tab when the readiness checks are clean."
-      : "You are in the 24-week jump programme.") + "</div></div></div>" +
-    '<button class="btn ghost" data-act="startover" style="margin-top:10px">Start over</button>' +
-    '<div class="sub">Clears both logs and returns you to week 1 of the back rebuild.</div></section>' +
+    '<div class="note">' + (isAthlete()
+      ? "You are in the 12-week athlete plan: mobility and knee and back rehab, muscle, and explosiveness."
+      : inRehab() ? "You are looking at the four-week back rebuild log."
+      : "You are looking at the 24-week jump programme log.") + "</div></div></div>" +
+    '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' +
+    (isAthlete() ? "" : '<button class="btn pri" data-act="block" data-b="athlete" style="flex:1">Back to the athlete plan</button>') +
+    (S.settings.phase === "rehab" ? "" : '<button class="btn ghost" data-act="block" data-b="rehab" style="flex:1">Open back rebuild log</button>') +
+    (S.settings.phase === "jump" ? "" : '<button class="btn ghost" data-act="block" data-b="jump" style="flex:1">Open jump log</button>') +
+    "</div>" +
+    '<div class="sub">Every block keeps its own log and dates. Switching only changes which one you see.</div>' +
+    (isAthlete() ? '<button class="btn ghost" data-act="startover" style="margin-top:10px">Restart the athlete plan</button>' +
+      '<div class="sub">Clears the athlete plan log only and starts it again next Monday.</div>' : "") + "</section>" +
     '<section class="blk"><span class="eyebrow">Backup</span><div style="display:flex;gap:8px">' +
     '<button class="btn" data-act="export">Export</button>' +
     '<label class="btn" style="cursor:pointer">Import<input type="file" accept="application/json,.json" data-act="import" style="position:absolute;width:1px;height:1px;opacity:0"></label>' +
@@ -2251,9 +2605,11 @@ function paintHeader() {
   var week = S.ui.tab === "today" ? S.ui.w : S.ui.pickW;
   el("hWk").textContent = "Week " + week;
   if (inRehab()) {
-    var R = REHAB[week - 1] || REHAB[0];
-    el("hDy").textContent = S.ui.tab === "today" ? DAYNM[S.ui.d] : "Rebuild";
-    el("hChips").innerHTML = '<span class="chip rehab">Rebuild ' + week + "/" + REHAB.length + "</span>";
+    var BMh = blockMeta(week);
+    el("hDy").textContent = S.ui.tab === "today" ? DAYNM[S.ui.d] : (isAthlete() ? BMh.phase : "Rebuild");
+    el("hChips").innerHTML = isAthlete()
+      ? '<span class="chip ' + (/deload/i.test(BMh.load) ? "deload" : "rehab") + '">' + esc(BMh.phase) + " " + week + "/" + ATH.length + "</span>"
+      : '<span class="chip rehab">Rebuild ' + week + "/" + REHAB.length + "</span>";
     el("prevd").style.visibility = S.ui.tab === "today" ? "visible" : "hidden";
     el("nextd").style.visibility = S.ui.tab === "today" ? "visible" : "hidden";
     return;
@@ -2327,15 +2683,18 @@ document.addEventListener("click", function (ev) {
     case "fab": T.open = !T.open; paintTimer(); break;
     case "timer": startTimer(+b.dataset.s); break;
     case "xadd": {
-      var Dx = day(S.ui.w, S.ui.d);
-      var label = b.dataset.t;
-      if (b.dataset.k === "other") {
-        label = (prompt("What did you do?") || "").trim();
-        if (!label) break;
-      }
-      Dx.extras = Dx.extras || [];
-      Dx.extras.push({ k: b.dataset.k, t: label, done: true });
-      touchWeek(S.ui.w); render();
+      var xw = S.ui.w, xd = S.ui.d, xk = b.dataset.k;
+      var addExtra = function (label) {
+        var Dx = day(xw, xd);
+        Dx.extras = Dx.extras || [];
+        Dx.extras.push({ k: xk, t: label, done: true });
+        touchWeek(xw); render();
+      };
+      if (xk === "other") {
+        dlg({ msg: "What did you do?", input: true, ok: "Add", done: function (v) {
+          v = (v || "").trim(); if (v) addExtra(v);
+        } });
+      } else addExtra(b.dataset.t);
       break;
     }
     case "xtog": {
@@ -2353,7 +2712,8 @@ document.addEventListener("click", function (ev) {
     case "moveday": swapDays(S.ui.w, S.ui.d, b.dataset.d); render(); break;
     case "resetorder": resetOrder(S.ui.w); render(); break;
     case "startjump": {
-      if (!confirm("Start the 24-week jump programme from week 1?\n\nYour rebuild log is kept. The old jump log is cleared so you start clean.")) break;
+      dlg({ msg: "Start the 24-week jump programme from week 1?\n\nYour rebuild log is kept. The old jump log is cleared so you start clean.", ok: "Start", done: function (yes) {
+      if (!yes) return;
       S.weeks = {};
       S.settings.phase = "jump";
       S.settings.start = mondayOf(new Date());
@@ -2361,19 +2721,19 @@ document.addEventListener("click", function (ev) {
       sessCache = {};
       S.ui.w = 1; S.ui.d = "mon"; S.ui.pickW = 1; S.ui.tab = "today"; S.ui.month = null;
       pushSettings(); saveLocal(); render();
+      } });
       break;
     }
     case "startover": {
-      if (!confirm("Start over?\n\nThis clears every logged session in both blocks and puts you back at week 1 of the back rebuild. It cannot be undone — export first if you want a copy.")) break;
-      S.weeks = {}; S.rehab = {};
-      S.settings.phase = "rehab";
-      S.settings.start = mondayOf(new Date());
-      S.settings.updatedAt = Date.now();
-      sessCache = {};
-      S.ui.w = 1; S.ui.d = "mon"; S.ui.pickW = 1; S.ui.tab = "today"; S.ui.month = null;
-      pushSettings(); saveLocal(); closeSheet();
+      dlg({ msg: "Restart the athlete plan from week 1?\n\nThis clears the athlete plan's log and starts it next Monday. Your back rebuild and jump logs are kept.", ok: "Restart", done: function (yes) {
+        if (!yes) return;
+        S.athlete = {};
+        switchBlock("athlete", nextMonday());
+        closeSheet();
+      } });
       break;
     }
+    case "block": switchBlock(b.dataset.b); closeSheet(); break;
     case "tstop": stopTimer(); break;
     case "finish": {
       var Df = day(S.ui.w, S.ui.d);
@@ -2475,11 +2835,147 @@ if (!S.settings.start) {
   S.settings.start = mondayOf(new Date());
   saveLocal();
 }
+/* December 2026: the new athlete plan replaces pure jump training. Moved to
+   once, starting the next Monday; the rebuild and jump logs stay as they are. */
+if (!S.settings.athleteV) {
+  migratedNow = true;
+  S.settings.athleteV = 1;
+  S.settings.starts = S.settings.starts || {};
+  S.settings.starts[S.settings.phase] = S.settings.start;
+  S.settings.phase = "athlete";
+  S.settings.start = nextMonday();
+  S.settings.starts.athlete = S.settings.start;
+  S.settings.updatedAt = Date.now();
+  saveLocal(); pushSettings();
+}
 var pos = todayPos();
 if (pos && !pos.before && !pos.after) { S.ui.w = pos.w; S.ui.d = pos.d; }
 S.ui.pickW = S.ui.pickW || S.ui.w;
 render();
 connect();
+/* ---------------- glance: a compact live card for embedding (e.g. in Jarvis) ----------------
+   Opened with #glance on the link, or by an embed passing {view:"glance"}.
+   Read-only: it listens for changes saved from any device and repaints. */
+var GL = { on: false, live: false };
+function glanceHTML() {
+  var tp = todayPos();
+  if (!tp) return '<div class="gl"><div class="gl-top"><span class="gl-k">Rise</span></div><div class="gl-t">Set a start date in Rise to see today here.</div></div>';
+  var w = tp.w, dk = tp.d;
+  var block = blockName();
+  var phase = isAthlete() ? (ATH[w - 1] || ATH[0]).phase + (/deload/i.test((ATH[w - 1] || ATH[0]).load) ? " · deload" : "")
+    : inRehab() ? (REHAB[w - 1] || REHAB[0]).load
+    : P.weeks[w - 1].phase.replace(/^\d+\s*/, "") + (/DELOAD/i.test(P.weeks[w - 1].load) ? " · deload" : "");
+  var live = '<span class="gl-live' + (GL.live ? " on" : "") + '"><i></i>' + (GL.live ? "Live" : "Connecting") + "</span>";
+  var head = '<div class="gl-top"><span class="gl-k">Rise · ' + esc(block) + '</span><span class="gl-w">Week ' + w + " of " + NWEEKS() + " · " + esc(phase) + "</span></div>";
+  if (tp.before) return '<div class="gl">' + head + '<div class="gl-t">The block starts on Monday.</div><div class="gl-r"><span></span>' + live + "</div></div>";
+  if (tp.after) return '<div class="gl">' + head + '<div class="gl-t">This block is finished.</div><div class="gl-r"><span></span>' + live + "</div></div>";
+  var ss = slotSessions(w, dk);
+  var titles = ss.map(function (s) { return s.title; }).filter(Boolean).join(" + ") || "Rest";
+  var pr = dayProgress(w, dk);
+  var rec = wk(w).d[dk];
+  var pct = pr.total ? Math.round(pr.done / pr.total * 100) : 0;
+  var state = rec && rec.done ? '<span class="gl-done">Day done</span>'
+    : pr.done ? "<span>In progress</span>" : pr.total ? "<span>Not started</span>" : "<span>Rest day</span>";
+  var daysDone = DAYS.filter(function (d) { var r = wk(w).d[d]; return r && r.done; }).length;
+  var out = '<div class="gl">' + head +
+    '<div class="gl-t">Today: ' + esc(titles) + "</div>";
+  if (pr.total) {
+    out += '<div class="bar"><i class="fill" style="width:' + pct + '%"></i></div>' +
+      '<div class="gl-r"><span><b>' + pr.done + "</b> of " + pr.total + " sets</span>" + state + "</div>";
+  } else out += '<div class="gl-r">' + state + "</div>";
+  if (!inRehab()) {
+    var hp = plannedHI(w, dk);
+    if (hp) out += '<div class="gl-r"><span>Hard jumps today</span><span><b>' + actualHI(w, dk) + "</b> of " + hp + "</span></div>";
+  }
+  out += '<div class="gl-r"><span>This week: <b>' + daysDone + "</b> day" + (daysDone === 1 ? "" : "s") + " finished</span>" + live + "</div></div>";
+  return out;
+}
+function paintGlance() {
+  var g = el("glance"); if (!g || !GL.on) return;
+  g.innerHTML = glanceHTML();
+  /* Hand the embedding page (Jarvis) a plain summary for its briefing. */
+  if (GL.embed && typeof GL.embed.emit === "function") {
+    try {
+      var tp = todayPos(), sum = { kind: "rise-today", block: blockName() };
+      if (tp && !tp.before && !tp.after) {
+        var pr = dayProgress(tp.w, tp.d), rec = wk(tp.w).d[tp.d];
+        sum.week = tp.w; sum.weeks = NWEEKS();
+        sum.today = slotSessions(tp.w, tp.d).map(function (x) { return x.title; }).join(" + ") || "Rest";
+        sum.setsDone = pr.done; sum.setsTotal = pr.total; sum.dayDone = !!(rec && rec.done);
+      }
+      GL.embed.emit(sum);
+    } catch (e) { /* the page that embeds us may not listen */ }
+  }
+}
+function glMergeWeeks(docs) {
+  docs.forEach(function (ds) {
+    var c0 = ds.id.charAt(0);
+    var n = parseInt(ds.id.replace(/^[ra]?w/, ""), 10);
+    var rem = ds.data();
+    if (!n || !rem) return;
+    var into = c0 === "a" ? S.athlete : c0 === "r" ? S.rehab : S.weeks;
+    if ((rem.updatedAt || 0) >= ((into[n] && into[n].updatedAt) || 0)) into[n] = JSON.parse(JSON.stringify(rem));
+  });
+  sessCache = {};
+}
+function glMergeSettings(snap) {
+  if (!snap || !snap.exists) return;
+  var rem = snap.data();
+  if ((rem.updatedAt || 0) >= (S.settings.updatedAt || 0) || (migratedNow && rem.athleteV)) Object.assign(S.settings, JSON.parse(JSON.stringify(rem)));
+  migratedNow = false;
+  sessCache = {};
+}
+function glPoll() {
+  if (GL.poll) return;
+  GL.poll = setInterval(function () {
+    if (!db) return;
+    Promise.all([db.doc("state/settings").get(), db.collection("weeks").get()]).then(function (r) {
+      glMergeSettings(r[0]); glMergeWeeks(r[1].docs); GL.live = true; paintGlance();
+    }).catch(function () {});
+  }, 30000);
+}
+function glStartLive() {
+  var tries = 0;
+  (function wait() {
+    if (!db) { if (++tries < 40) setTimeout(wait, 500); return; }
+    var wc = db.collection("weeks"), sd = db.doc("state/settings");
+    if (typeof wc.onSnapshot === "function" && typeof sd.onSnapshot === "function") {
+      sd.onSnapshot(function (s) { glMergeSettings(s); paintGlance(); }, function () { glPoll(); });
+      wc.onSnapshot(function (qs) {
+        glMergeWeeks(qs.docs);
+        if (!qs.metadata || !qs.metadata.fromCache) GL.live = true;
+        paintGlance();
+      }, function () { GL.live = false; paintGlance(); glPoll(); });
+    } else glPoll();
+  })();
+}
+function enterGlance() {
+  if (GL.on) return;
+  GL.on = true;
+  document.documentElement.classList.add("glance");
+  var sp = el("splash"); if (sp) sp.remove();
+  paintGlance();
+  glStartLive();
+  setInterval(paintGlance, 60000);
+}
+if (location.hash === "#glance") enterGlance();
+window.addEventListener("hashchange", function () { if (location.hash === "#glance") enterGlance(); });
+try {
+  if (window.claude && typeof window.claude.use === "function") {
+    window.claude.use("embed").then(function (e) {
+      if (!e || typeof e.input !== "function") return;
+      return Promise.resolve(e.input()).then(function (inp) {
+        if (inp && inp.view === "glance") {
+          GL.embed = e;
+          enterGlance();
+          paintGlance();
+          if (typeof e.fit === "function") e.fit(true);
+        }
+      });
+    }).catch(function () {});
+  }
+} catch (e) { /* not embedded */ }
+
 
 /* Hold long enough for the word to land, then fade the whole thing out.
    Capped so a slow font can never strand you on the launch screen. */
