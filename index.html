@@ -328,6 +328,29 @@ details.acc .body p:last-child{margin-bottom:0}
 .primer .tick{width:44px;height:44px;font-size:20px}
 .stagerow .st,.stagerow .sm,.stagerow .sw{display:block}
 
+/* ---------- look: sets and weight on one line, thumb-sized buttons ---------- */
+.setline{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:9px}
+.setline .setrow{margin-top:0}
+.setline .loadin{margin:0 0 0 auto}
+.setpill{min-width:48px;height:44px;border-radius:10px;font-size:13.5px}
+.loadin input{height:44px;width:72px;font-size:16px}
+.ldhint{margin-top:6px;font-size:11.5px;color:var(--faint);line-height:1.3}
+/* ---------- look: plain week line ---------- */
+.wkline{margin:14px 0 4px;font-size:13.5px;color:var(--muted);line-height:1.5}
+.wkline b{color:var(--ink);font-weight:600}
+.wkline.dl b{color:var(--warn)}
+/* ---------- look: one colour per kind of session ---------- */
+:root{--exp:#2F6FB3}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--exp:#6FA6E8}}
+:root[data-theme="dark"]{--exp:#6FA6E8}
+.sess.k-str{border-left:4px solid var(--accent)}
+.sess.k-mob{border-left:4px solid var(--ok)}
+.sess.k-exp{border-left:4px solid var(--exp)}
+/* ---------- look: a warm-up button that says what it does ---------- */
+.primer .pdone{flex:none;min-width:84px;height:44px;padding:0 14px;border-radius:10px;border:1.5px solid var(--ok);color:var(--ok);
+  font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:16px;letter-spacing:.06em;text-transform:uppercase;background:var(--raise)}
+.primer .pdone[aria-pressed="true"]{background:var(--ok);color:var(--ok-ink)}
+
 /* ---------- small quote, under the workout ---------- */
 section.blk.quote.small{margin:18px 0 6px}
 .quote.small p{font-size:15.5px;color:var(--ink-2)}
@@ -1940,6 +1963,8 @@ function itemHTML(week, dk, it) {
   else if (it.pct) h += '<div class="pre">' + Math.round(it.pct * 100) + "% of est. 1RM</div>";
   h += "</div></div>";
   if (it.hasSets) {
+    var hasLoad = !!(it.kg || it.loggable);
+    if (hasLoad) h += '<div class="setline">';
     h += '<div class="setrow">';
     for (var i = 0; i < it.sets; i++) {
       h += '<button class="setpill" data-act="set" data-k="' + it.key + '" data-i="' + i + '" data-on="' + (arr[i] ? 1 : 0) + '">' +
@@ -1959,20 +1984,28 @@ function itemHTML(week, dk, it) {
       var pre = ld.w != null ? ld.w : (isAthlete() && last != null ? last : "");
       h += '<div class="loadin"><input type="number" inputmode="decimal" step="2.5" data-act="ld" data-k="' +
         it.key + '" data-f="w" data-n="' + esc(nameKey(it.text)) + '" value="' + pre +
-        '" placeholder="' + ph + '" aria-label="Weight used, kg"><span>kg</span>' +
-        (hint ? '<em>' + esc(hint) + "</em>" : "") + "</div>";
+        '" placeholder="' + ph + '" aria-label="Weight used, kg"><span>kg</span></div></div>' +
+        (hint ? '<div class="ldhint">' + esc(hint) + "</div>" : "");
     }
   }
   return h + "</div>";
 }
 
-/* The warm-up as one line and one tick: it is a routine, not a workout. */
+/* Orange for strength, green for mobility and rehab, blue for explosive and court work. */
+function sessKind(s) {
+  var id = String(s.id || "");
+  if (/^(primer|rehab|z2|mob|hips|core|walk|wed-core|wed-mob)/.test(id) || /mobility|rehab|core|walk|rest/i.test(s.title)) return "k-mob";
+  if (/^(expl|court|tue|thu|retest|test)/.test(id) || /explosive|court|jump|dunk|test/i.test(s.title)) return "k-exp";
+  return "k-str";
+}
+
+/* The warm-up as one line and one button: it is a routine, not a workout. */
 function primerHTML(D, s) {
   var all = s.items.filter(function (it) { return it.kind === "ex"; });
   var done = all.every(function (it) { var a = D.s[it.key] || []; for (var i = 0; i < it.sets; i++) if (!a[i]) return false; return true; });
   var list = all.map(function (it) { return '<span>' + esc(it.text) + " " + esc(it.reps || "") + "</span>"; }).join(" · ");
-  return '<div class="sess panel"><div class="primer"><div class="pl"><b>' + esc(s.title) + " · " + esc((String(s.meta || "").match(/\d+\s*min/) || [fmtMins(sessionMinutes(s))])[0]) + "</b>" + list + "</div>" +
-    '<button class="tick" data-act="primer" aria-pressed="' + (done ? "true" : "false") + '" aria-label="Warm-up done">&#10003;</button></div></div>';
+  return '<div class="sess panel k-mob"><div class="primer"><div class="pl"><b>' + esc(s.title) + " · " + esc((String(s.meta || "").match(/\d+\s*min/) || [fmtMins(sessionMinutes(s))])[0]) + "</b>" + list + "</div>" +
+    '<button class="pdone" data-act="primer" aria-pressed="' + (done ? "true" : "false") + '">' + (done ? "Done ✓" : "Done") + "</button></div></div>";
 }
 
 function hiCardHTML(week, dk) {
@@ -2078,8 +2111,8 @@ function viewToday() {
 
   if (inRehab()) {
     var BM = blockMeta(week);
-    h += '<div class="alert ' + (/deload/i.test(BM.load) ? "warn" : "acc") + '"><b>' + esc(blockName()) + ", week " + week + " of " + NWEEKS() + ".</b> " +
-      esc(BM.focus) + "</div>";
+    h += '<div class="wkline' + (/deload/i.test(BM.load) ? " dl" : "") + '"><b>' + esc(isAthlete() ? BM.phase + (/deload|test/i.test(BM.load) ? " · " + BM.load.toLowerCase() + " week" : "") : blockName()) +
+      ", week " + week + " of " + NWEEKS() + ".</b> " + esc(BM.focus) + "</div>";
   } else if (/DELOAD/i.test(W.load)) {
     h += '<div class="alert warn"><b>Deload week.</b> Loads drop to ' + Math.round(P.strength[week - 1].squat_pct * 100) + '%, jump volume roughly halves. This is a real down week, not a copy of last week.</div>';
   }
@@ -2115,7 +2148,7 @@ function viewToday() {
     if (s.id === "primer") { h += primerHTML(D, s); return; }
     /* One time per session: the estimate. A written "~40 min" in the label would only argue with it. */
     var meta = String(s.meta || "").replace(/~?\s*\d+\s*min\b\s*(·\s*)?/i, "").replace(/^\s*·\s*|\s*·\s*$/g, "").trim();
-    h += '<div class="sess panel"><div class="sess-head"><span class="nm">' + esc(s.title) + "</span>" +
+    h += '<div class="sess panel ' + sessKind(s) + '"><div class="sess-head"><span class="nm">' + esc(s.title) + "</span>" +
       (meta ? '<span class="meta">' + esc(meta) + "</span>" : "") +
       '<span class="dur">' + fmtMins(sessionMinutes(s)) + "</span></div>";
     s.items.forEach(function (it) { h += itemHTML(week, dk, it); });
