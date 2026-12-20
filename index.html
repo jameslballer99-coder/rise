@@ -326,6 +326,7 @@ details.acc .body p:last-child{margin-bottom:0}
 .primer .pl b{display:block;font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:18px;color:var(--ink);letter-spacing:.02em;margin-bottom:2px}
 .primer .pl span{white-space:nowrap}
 .primer .tick{width:44px;height:44px;font-size:20px}
+.stagerow .st,.stagerow .sm,.stagerow .sw{display:block}
 
 /* ---------- small quote, under the workout ---------- */
 section.blk.quote.small{margin:18px 0 6px}
@@ -1738,6 +1739,8 @@ function setCost(it) {
   return rest + 0.5;
 }
 function sessionMinutes(s) {
+  var said = s.id === "primer" && String(s.meta || "").match(/(\d+)\s*min/);
+  if (said) return +said[1];
   var t = 0;
   s.items.forEach(function (it) {
     if (it.kind !== "ex") return;          // notes are instructions, not work
