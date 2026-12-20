@@ -2971,7 +2971,7 @@ document.addEventListener("click", function (ev) {
     }
     case "export": exportData(); break;
     case "as-connect": {
-      var msg = window.AlfredSync ? window.AlfredSync.connect((el("as-client") || {}).value) : "Alfred sync didn’t load.";
+      var msg = window.AlfredSync ? window.AlfredSync.connect((el("as-client") || {}).value || window.AlfredSync.status().clientId) : "Alfred sync didn’t load.";
       if (msg) alert(msg); else openSheet();
       break;
     }
@@ -3060,9 +3060,9 @@ function alfredSyncLine(x) {
 function alfredSyncCard() {
   var x = (window.AlfredSync && window.AlfredSync.status()) || { state: "off", clientId: "" };
   var intro = '<div class="sub">Sends today’s session and sets to a private Google Calendar called “Alfred sync”, so Alfred shows your training as you go.</div>';
-  if (x.state === "off") return intro +
+  if (x.state === "off") return intro + (x.clientId ? '<div style="height:8px"></div>' :
     '<label class="sub" for="as-client" style="display:block;margin-top:8px">Google client ID</label>' +
-    '<input id="as-client" type="text" autocomplete="off" spellcheck="false" placeholder="…apps.googleusercontent.com" value="' + esc(x.clientId || "") + '" style="width:100%;margin:4px 0 8px">' +
+    '<input id="as-client" type="text" autocomplete="off" spellcheck="false" placeholder="…apps.googleusercontent.com" value="" style="width:100%;margin:4px 0 8px">') +
     '<button class="btn pri" data-act="as-connect">Connect Google Calendar</button>' +
     '<div class="sub" id="as-status">' + esc(alfredSyncLine(x)) + "</div>";
   return intro + '<div class="sub" id="as-status">' + esc(alfredSyncLine(x)) + "</div>" +
@@ -3086,7 +3086,7 @@ function riseSyncDays() {
 
 loadLocal();
 if (window.AlfredSync) {
-  window.AlfredSync.init({ prefix: "tr", days: riseSyncDays });
+  window.AlfredSync.init({ prefix: "tr", days: riseSyncDays, clientId: "518910075430-i2oi5eul2622mplgqaikimlaps1mmvpt.apps.googleusercontent.com" });
   window.AlfredSync.onStatus(function (x) { var e = el("as-status"); if (e) e.textContent = alfredSyncLine(x); });
 }
 /* Back injury after week 1: the app now opens on the rebuild block. */
