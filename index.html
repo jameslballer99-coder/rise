@@ -3089,7 +3089,7 @@ function riseSyncDays() {
 
 loadLocal();
 if (window.AlfredSync) {
-  window.AlfredSync.init({ prefix: "tr", days: riseSyncDays, clientId: "518910075430-i2oi5eul2622mplgqaikimlaps1mmvpt.apps.googleusercontent.com" });
+  window.AlfredSync.init({ prefix: "tr", name: "Rise", days: riseSyncDays, clientId: "518910075430-i2oi5eul2622mplgqaikimlaps1mmvpt.apps.googleusercontent.com" });
   window.AlfredSync.onStatus(function (x) { var e = el("as-status"); if (e) e.textContent = alfredSyncLine(x); });
 }
 /* Back injury after week 1: the app now opens on the rebuild block. */
