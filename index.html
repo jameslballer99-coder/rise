@@ -2996,6 +2996,11 @@ document.addEventListener("click", function (ev) {
       break;
     }
     case "as-fix": if (window.AlfredSync) window.AlfredSync.tap(); break;
+    case "as-relay": {
+      var rm = window.AlfredSync ? window.AlfredSync.setRelay((el("as-relay") || {}).value) : "Alfred sync didn\u2019t load.";
+      if (rm) alert(rm); else openSheet();
+      break;
+    }
     case "as-off": if (window.AlfredSync) window.AlfredSync.off(); openSheet(); break;
     case "as-now": if (window.AlfredSync) window.AlfredSync.resend(); break;
     case "closeSheet": closeSheet(); break;
@@ -3072,6 +3077,7 @@ function alfredSyncLine(x) {
   if (!x) return "Alfred sync didn\u2019t load. Check your connection and reopen Rise.";
   var when = x.at ? " Last sent " + new Date(x.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + "." : "";
   var err = x.error ? " Last problem: " + x.error + "." : "";
+  if (x.relay && (x.state === "ok" || x.state === "idle")) return "Connected through your Alfred sync script, so no sign-in is ever needed. Each set you tick goes to Alfred within seconds." + when;
   return ({
     off: "Off.",
     signin: "Not signed in to Google yet. Tap Connect Google Calendar." + err,
@@ -3086,6 +3092,12 @@ function alfredSyncLine(x) {
 function alfredSyncCard() {
   var x = (window.AlfredSync && window.AlfredSync.status()) || { state: "off", clientId: "" };
   var intro = '<div class="sub">Sends today\u2019s session and sets to a private Google Calendar called \u201cAlfred sync\u201d, so Alfred shows your training as you go.</div>';
+  var relayForm = '<label class="sub" for="as-relay" style="display:block;margin-top:8px">Alfred sync script link</label>' +
+    '<input id="as-relay" type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/\u2026/exec" style="width:100%;margin:4px 0 8px">' +
+    '<button class="btn pri" data-act="as-relay">Save link</button><div class="sub">With your script\u2019s link, syncing never needs a Google sign-in.</div>';
+  if (x.relay) return intro + '<div class="sub" id="as-status">' + esc(alfredSyncLine(x)) + "</div>" +
+    '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" data-act="as-now">Send now</button><button class="btn ghost" data-act="as-off">Turn off</button></div>';
+  intro += relayForm;
   if (x.state === "off" || x.state === "signin") return intro + (x.clientId ? '<div style="height:8px"></div>' :
     '<label class="sub" for="as-client" style="display:block;margin-top:8px">Google client ID</label>' +
     '<input id="as-client" type="text" autocomplete="off" spellcheck="false" placeholder="\u2026apps.googleusercontent.com" value="" style="width:100%;margin:4px 0 8px">') +
