@@ -2976,7 +2976,7 @@ document.addEventListener("click", function (ev) {
       break;
     }
     case "as-off": if (window.AlfredSync) window.AlfredSync.off(); openSheet(); break;
-    case "as-now": if (window.AlfredSync) { if (window.AlfredSync.status().state === "tap") window.AlfredSync.tap(); else window.AlfredSync.resend(); } break;
+    case "as-now": if (window.AlfredSync) window.AlfredSync.resend(); break;
     case "closeSheet": closeSheet(); break;
   }
 });
@@ -3046,23 +3046,26 @@ document.addEventListener("input", function (ev) {
 /* ---------------- Alfred sync (Google Calendar) ---------------- */
 function alfredSyncLine(x) {
   x = x || (window.AlfredSync && window.AlfredSync.status());
-  if (!x) return "Alfred sync didn’t load. Check your connection and reopen Rise.";
+  if (!x) return "Alfred sync didn\u2019t load. Check your connection and reopen Rise.";
   var when = x.at ? " Last sent " + new Date(x.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + "." : "";
+  var err = x.error ? " Last problem: " + x.error + "." : "";
   return ({
     off: "Off.",
-    ok: "On. Each set you tick goes to Alfred within seconds." + when,
-    syncing: "Sending to Alfred…",
-    signing: "Waiting for Google…",
-    tap: "On. Google’s pass runs out after an hour, so your next tap anywhere renews it." + when,
-    error: "Couldn’t send just now: " + (x.error || "unknown error") + ". It tries again on your next change." + when
+    signin: "Not signed in to Google yet. Tap Connect Google Calendar." + err,
+    idle: "Connected. Your next tick goes to Alfred." + when,
+    ok: "Connected. Each set you tick goes to Alfred within seconds." + when,
+    syncing: "Sending to Alfred\u2026",
+    signing: "Opening Google\u2026",
+    renew: "Connected. Google\u2019s pass ran out, so it renews next time you open Rise, or tap Send now." + when + err,
+    error: "Couldn\u2019t send: " + (x.error || "unknown problem") + ". Tap Send now to try again." + when
   })[x.state] || "Off.";
 }
 function alfredSyncCard() {
   var x = (window.AlfredSync && window.AlfredSync.status()) || { state: "off", clientId: "" };
-  var intro = '<div class="sub">Sends today’s session and sets to a private Google Calendar called “Alfred sync”, so Alfred shows your training as you go.</div>';
-  if (x.state === "off") return intro + (x.clientId ? '<div style="height:8px"></div>' :
+  var intro = '<div class="sub">Sends today\u2019s session and sets to a private Google Calendar called \u201cAlfred sync\u201d, so Alfred shows your training as you go.</div>';
+  if (x.state === "off" || x.state === "signin") return intro + (x.clientId ? '<div style="height:8px"></div>' :
     '<label class="sub" for="as-client" style="display:block;margin-top:8px">Google client ID</label>' +
-    '<input id="as-client" type="text" autocomplete="off" spellcheck="false" placeholder="…apps.googleusercontent.com" value="" style="width:100%;margin:4px 0 8px">') +
+    '<input id="as-client" type="text" autocomplete="off" spellcheck="false" placeholder="\u2026apps.googleusercontent.com" value="" style="width:100%;margin:4px 0 8px">') +
     '<button class="btn pri" data-act="as-connect">Connect Google Calendar</button>' +
     '<div class="sub" id="as-status">' + esc(alfredSyncLine(x)) + "</div>";
   return intro + '<div class="sub" id="as-status">' + esc(alfredSyncLine(x)) + "</div>" +
