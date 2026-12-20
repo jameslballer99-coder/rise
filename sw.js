@@ -1,7 +1,7 @@
 /* Rise service worker — cache-first, so the app opens with no signal. */
-var CACHE = "rise-athlete-v8";
+var CACHE = "rise-athlete-v9";
 var CORE = ["./", "./index.html", "./manifest.webmanifest",
-            "./icon-180.png", "./icon-192.png", "./icon-512.png", "./icon-maskable.png"];
+            "./alfred-sync.js", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./icon-maskable.png"];
 
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(CORE); }).then(function () {
@@ -18,6 +18,9 @@ self.addEventListener("activate", function (e) {
 self.addEventListener("fetch", function (e) {
   var req = e.request;
   if (req.method !== "GET") return;
+  // Google sign-in and Calendar calls always go to the network, never the cache.
+  var host = new URL(req.url).hostname;
+  if (/(^|\.)(googleapis\.com|google\.com|gstatic\.com)$/.test(host)) return;
 
   // The page itself goes network-first, so a new version shows up the moment
   // it is published rather than one launch later. Falls back to cache offline.
