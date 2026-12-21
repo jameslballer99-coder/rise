@@ -1,7 +1,7 @@
 /* Rise service worker — cache-first, so the app opens with no signal. */
-var CACHE = "rise-athlete-v15";
+var CACHE = "rise-athlete-v16";
 var CORE = ["./", "./index.html", "./manifest.webmanifest",
-            "./alfred-sync.js", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./icon-maskable.png"];
+            "./alfred-sync.js?v=16", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./icon-maskable.png"];
 
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(CORE); }).then(function () {
